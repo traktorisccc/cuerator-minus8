@@ -298,7 +298,7 @@ test('0.5: AE skripti — sintakse un versijas', () => {
   for (const f of P.bundledAeScripts()) new Function(fs.readFileSync(path.join(__dirname, '..', 'ae-scripts', f), 'utf8')); // eslint-disable-line no-new-func
   const v = P.bundledAeVersions();
   assert.equal(v[3].version, 6);
-  assert.equal(v[4].version, 5); // 0.9.5: v5 — autora vārds no project.json "authors" (v4: izdarītos noņem bez jautāšanas)
+  assert.equal(v[4].version, 6); // 0.9.6: v6 — reference komentārus marķieros neliek (v5: autora vārds no "authors"; v4: izdarītos noņem bez jautāšanas)
   assert.equal(v[2].version, 3);
 });
 
@@ -839,6 +839,8 @@ test('0.9.5: references klientam (refsClient) — kopiju plāns, pub.json tikai 
   const r = pub.buildPub(root, nd, scan, []);
   const ideas = r.pub.scan.cues[id].ideas;
   assert.deepEqual(ideas.map((x) => [x.kind, x.url]), [['image', 'skices/saule_a.jpg']]);
+  // 0.9.6 (ideja 13): origRel — klienta komentārs pie skices nonāk pie oriģinālās references
+  assert.deepEqual(ideas.map((x) => x.origRel), ['M/Saule/references/a.png']);
   assert.deepEqual(r.pub.data.cues[id].refsClient, ['skices/saule_a.jpg']);
   assert.ok(r.media.some((m) => m.remote === 'skices/saule_a.jpg'));
   assert.ok(!JSON.stringify(r.pub).includes(src), 'bez lokāliem ceļiem');

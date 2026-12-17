@@ -1,8 +1,8 @@
-# Cuerator — prototips 0.9.5
+# Cuerator — prototips 0.9.6
 
 Mac lietotne (Electron) skatuves video sagatavošanai un pārskatīšanai. Cilnes: **Projekta dati**, **Setlist**, **Storyboard**, **Klientam** (publicēšana), **Iestatījumi** (zobrats augšā: autors, logo, serveris), **Videotiem** (nodošana operatoram); numura saturs ar komentāriem un numura lapa. Klients skatās un komentē web skatītājā (tas pats interfeiss) bez konta.
 
-Kas mainījies salīdzinājumā ar 0.8 — sk. projektā `prototips-0.9.md`; 0.9.1 — `prototips-0.9.1.md`; 0.9.2 — `prototips-0.9.2.md`; 0.9.3 — `prototips-0.9.3.md` (logo, kājene, iepakošana `.dmg`); 0.9.4 — `prototips-0.9.4.md` (references ar video, noņemt/aizstāt/secība, `references/` katram numuram, ffprobe arm64); 0.9.5 — `prototips-0.9.5.md` (Iestatījumi: autors, savs logo, serveris; viens .dmg; kods bez personīgiem datiem).
+Kas mainījies salīdzinājumā ar 0.8 — sk. projektā `prototips-0.9.md`; 0.9.1 — `prototips-0.9.1.md`; 0.9.2 — `prototips-0.9.2.md`; 0.9.3 — `prototips-0.9.3.md` (logo, kājene, iepakošana `.dmg`); 0.9.4 — `prototips-0.9.4.md` (references ar video, noņemt/aizstāt/secība, `references/` katram numuram, ffprobe arm64); 0.9.5 — `prototips-0.9.5.md` (Iestatījumi: autors, savs logo, serveris; viens .dmg; kods bez personīgiem datiem); 0.9.6 — `prototips-0.9.6.md` (poga "Atjaunot" no GitHub; reference/skiču komentāri).
 
 ---
 
@@ -20,6 +20,25 @@ Uzstādīšana: atver `.dmg` → ievelc **Cuerator** mapē **Programmas** (Appli
 - **Bez Apple sertifikāta** (ad-hoc paraksts). Uz sava Mac (būvēts te) atveras uzreiz. **Kolēģim** (lejupielādēts .dmg), macOS 15+: pirmo reizi atver → brīdinājums → **Sistēmas iestatījumi → Privātums un drošība → "Atvērt tik un tā"** → parole. macOS 14 un vecāk: labais klikšķis → Atvērt.
 - Iestatījumi (autors, logo, FTP serveris, nesen atvērtie) — tie paši, ko izstrādes versijai (`~/Library/Application Support/Cuerator`: `iestatijumi.json`, `logo.*`, `publicesana.json`). FTP parole Keychain: pirmajā publicēšanā macOS var jautāt "Cuerator vēlas izmantot … Safe Storage" → **Vienmēr atļaut**.
 - Ikona un logo faili no avota: `python3 launcher/mkicon.py <Cuerator-dev/cuerator-logo.png>` (krāsa #ED1F24, ikona — tumšs noapaļots kvadrāts).
+
+---
+
+## 0a. Atjauninājumi ar pogu "Atjaunot" (0.9.6)
+
+No 0.9.6 jaunas versijas nāk no GitHub Releases (`traktorisccc/cuerator-minus8`): rīkā **Iestatījumi → Atjauninājumi → Pārbaudīt → Atjaunot**. Rīks pats pārbauda pie palaišanas (bez interneta — klusē); pieejamai versijai — zaļš punkts pie zobrata. Instalē tikai poga.
+- **Koda pakete** (parasti, ~0,3 MB) → `~/Library/Application Support/Cuerator/app-<versija>/`; ielādētājs (`loader.js`) to palaiž nākamajā startā. Ja jaunā versija neielādējas — nākamajā startā atpakaļ uz iepriekšējo + paziņojums.
+- **Visa lietotne** (reti: Electron / ffmpeg) → Cuerator aizveras, nomaina `Cuerator.app`, atveras. macOS var prasīt "App Management" atļauju.
+- Katra pakete parakstīta ar -8 atslēgu (ed25519); nepareizs paraksts → neinstalē. Izstrādes režīmā (`npm start`) vienmēr avota kods.
+
+**Publicēšana (-8, uz Mac):**
+```
+npm run release:key          # vienreiz: atslēga ~/.cuerator/release-key.pem (chmod 600) + core/update-key.js; tad npm run dist
+gh auth login                # vienreiz (brew install gh)
+npm run release              # testi → koda pakete → paraksts → latest.json → gh release create v<versija>
+npm run release -- --app     # + visa lietotne (Cuerator.app zip + .dmg), minApp = šī versija
+npm run release -- --dry     # tikai sagatavo dist/release/<versija>/
+```
+"Kas jauns" — `relizes/<versija>.md` (vai `--notes "…"`). Versija — `package.json`.
 
 ---
 
@@ -126,12 +145,13 @@ Darba faili (AE, audio, build, stage, materiāli) netiek ne pārsaukti, ne pārv
 
 ## Testi
 ```
-npm test
+npm test             # core.test.js + update.test.js (atjauninātājs, zip, paraksts, ielādētājs)
 CUERATOR_TEST_PROJECT="<ceļš>/2026-05_Koncerts_Riga" npm test   # tikai lasa
 ```
 
 ## Struktūra
 ```
+loader.js       ielādētājs (0.9.6): iebūvētais kods vai atjauninājums app-<versija>/, pārbaudes režīms, atgriešanās
 main.js         Electron galvenais process: logs, dialogi, IPC, mapes vērošana, melnraksts
 preload.js      drošais tilts uz saskarni
 core/           diska loģika bez Electron (testējama ar Node)
@@ -149,6 +169,11 @@ core/           diska loģika bez Electron (testējama ar Node)
   delivery.js   nodošana operatoram, "Serverī tagad", alfa pārbaude
   publish.js    publicēšana klientam (FTP), "Pārbaudīt serveri", klienta komentāri no servera
   client.js     klienta dati, web kopijas
+  update.js     atjauninājumi no GitHub: manifests, ed25519 paraksts, koda pakete, visa lietotne (0.9.6)
+  update-key.js atjauninājumu publiskā atslēga (npm run release:key)
+  zip.js        mazs zip lasītājs/rakstītājs koda paketei
+scripts/        dist.sh (.dmg), release.js (npm run release / release:key)
+relizes/        "Kas jauns" katrai relīzei (<versija>.md)
 web/            klienta skatītāja daļas serverim (web-api.js, api.php)
 launcher/       Cuerator.app ikona (avots)
 Cuerator.app    palaidējs bez Termināļa (shell skripts + ikona)

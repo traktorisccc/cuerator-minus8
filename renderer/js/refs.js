@@ -2,10 +2,15 @@
 // Faili ir patiesība: references/ mape; secība glabājas project.json (cues.<id>.refOrder, rel ceļi).
 // 0.9.5 (ideja 10, -8 2026-12-16): "Rādīt klientam" katrai referencei (cues.<id>.refsClient, noklusējums — izslēgts);
 // klients redz tikai atzīmētās: numura lapā galerija "Skices" (vienmēr), Setlist rindā / Storyboard — kamēr nav video.
+// 0.9.6 (ideja 13, -8 2026-12-17): references komentē — video kā build/stage (taimkods, marķieri, saraksts, pilnekrāns),
+// bildi — viens komentārs par visu bildi. Rīkā: -8 iekšējie + klienta (tikai referencēm ar "Rādīt klientam"); klienta lapā —
+// galerijā "Skices". Komentāri pie references, kas noņemta no rīka / vairs nav klientam, nezūd (redzami ar piezīmi).
 import { h, icon, btn, folderBtn, fmtDur } from './dom.js';
-import { state, call, saveSoon, flushSave, render, rescan, toast, dropReport, isClient, isWeb } from './app.js';
+import { state, call, saveSoon, flushSave, render, rescan, toast, dropReport, isClient, isWeb, requestRender } from './app.js';
 import { openLightbox } from './lightbox.js';
 import { dropFiles, dropTarget, hideFile, unhideFile, hiddenList, outputAR } from './views/cue.js';
+import { videoPlayer } from './player.js';
+import { commentInput, commentsList, markersFor, subtitlesAt, addComment, startComment, refKey, refOpenCount, orphanRefComments } from './comments.js';
 
 const NATIVE = ['h264', 'vp8', 'vp9', 'av1']; // <video> atskaņo pats (pieņemts; citiem — proxy)
 const showInFinder = (f) => call('shell:show', f.abs);
@@ -115,13 +120,77 @@ function videoView(id, cur) {
     return h('div', { class: 'ideas__note' }, `Šo video rīkā nevar atskaņot${p.error ? ` (${p.error})` : ''}. `,
       btn('Atvērt ar sistēmu', () => call('shell:open', cur.abs), { size: 'sm' }));
   }
-  const v = h('video', {
-    controls: true, loop: true, playsinline: true, preload: 'metadata', poster: cur.thumbs && cur.thumbs[0] ? cur.thumbs[0] : null,
-    src: p && p.status === 'ready' ? p.url : cur.url, 'aria-label': cur.name,
-    onError: () => { if (!(p && p.status === 'ready')) { askProxy(); render(); } },
+  // 0.9.6: tas pats atskaņotājs kā build/stage — taimkods, marķieri, komentāra lauks, pilnekrāns (F)
+  return refPlayer(id, cur, p && p.status === 'ready' ? p.url : cur.url, { onError: () => { if (!(p && p.status === 'ready')) { askProxy(); render(); } } });
+}
+
+// ---------- 0.9.6: komentāri pie referencēm ----------
+const refFps = (it) => (it.meta && it.meta.fps) || state.data.tech.fps || 25;
+/** Reference kā "fails" komentāriem: role 'ref', file = oriģinālais rel (klienta lapā — origRel). */
+const asRef = (it, url = it.url) => ({ ...it, url, role: 'ref', version: 1 });
+/** Vai šeit var komentēt: rīkā — vienmēr; klienta lapā (web) — jā; rīka priekšskatījumā klienta skatam — nē. */
+const canComment = () => !!state.root && (!isClient() || isWeb());
+
+/** Video reference ar komentāriem (kā build/stage). */
+function refPlayer(id, cur, url, { onError = null } = {}) {
+  const fps = refFps(cur);
+  const f = asRef(cur, url);
+  const can = canComment();
+  let pl = null;
+  const pick = (c) => {
+    state.ui.cmtSel = { ...(state.ui.cmtSel || {}), [`${id}:ref:${refKey(f)}`]: c.id };
+    if (pl && pl.player) { pl.player.pause(); pl.player.seekTo(c.tcIn / (c.fps || fps)); }
+    requestRender();
+  };
+  const markers = () => markersFor(id, 'ref', f, fps, pick);
+  const w = cur.meta && cur.meta.width;
+  const ar = w ? `${w} / ${cur.meta.height}` : outputAR();
+  pl = videoPlayer({
+    file: f, fps, key: `${id}:ref:${cur.rel}:${url}`, ar, thumbs: [],
+    markers: markers(),
+    below: can ? commentInput(id, 'ref', f, () => pl && pl.player, { fps }) : null,
+    onCommentKey: can ? () => startComment(id, 'ref', f) : null,
+    onTimelineComment: can ? () => startComment(id, 'ref', f) : null,
+    fsComment: can ? {
+      submit: (text, tIn, tOut) => addComment(id, 'ref', f, fps, tIn, tOut, text),
+      subtitles: (t, o) => subtitlesAt(id, t, fps, { ...(o || {}), file: f }),
+      markers,
+    } : null,
   });
-  v.muted = true;
-  return v;
+  if (onError) { const v = pl.querySelector('video'); if (v) v.addEventListener('error', onError, { once: true }); }
+  const wrap = h('div', { class: 'ideas__player', style: w ? { maxWidth: `calc(60vh * ${cur.meta.width} / ${cur.meta.height} + 2px)` } : null }, pl);
+  wrap.player = pl.player;
+  wrap.refPlayer = pl;
+  return wrap;
+}
+
+/** Komentāri pašreizējai referencei (lauks bildei + saraksts) un piezīme, ja klients to vairs neredz. */
+function refComments(id, cur, playerEl) {
+  const f = asRef(cur);
+  const still = cur.kind !== 'video';
+  const can = canComment();
+  const parts = [];
+  if (still && can) parts.push(commentInput(id, 'ref', f, null, { still: true }));
+  if (!isClient()) {
+    const hasClient = (state.comments || []).some((c) => c.cue === id && c.role === 'ref' && c.file === refKey(f) && c.author === 'klients' && c.state !== 'hidden');
+    if (hasClient && !isShared(id, cur.rel)) parts.push(h('div', { class: 'notice notice--warn small', 'data-ref-unshared': '' }, 'Klients šo referenci vairs neredz (nav "Rādīt klientam") — viņa komentāri paliek šeit.'));
+  }
+  const list = commentsList(id, { ref: playerEl ? playerEl.refPlayer || playerEl : null }, null, { ref: f, still });
+  if (list) parts.push(list);
+  return parts.length ? h('div', { class: 'stack-2 ref-cmts', 'data-ref-cmts': cur.rel }, ...parts) : null;
+}
+
+/** Komentāri pie referencēm, kuru rīkā vairs nav — nezūd: sakļauts saraksts ar piezīmi. */
+function orphanComments(id) {
+  const list = orphanRefComments(id, refsOf(id).map((f) => f.rel));
+  if (!list.length) return null;
+  const hidden = new Set(hiddenRefs(id).map((f) => f.rel));
+  const k = `refOrphans:${id}`;
+  const open = (state.ui.open || {})[k];
+  return h('div', { class: 'stack-2', 'data-ref-orphans': id },
+    h('button', { class: 'collapse-head', type: 'button', onClick: () => { state.ui.open = { ...(state.ui.open || {}), [k]: !open }; render(); } },
+      icon(open ? 'chevronDown' : 'chevronRight', { style: { color: 'var(--ink-muted)' } }), h('span', { class: 'ui-muted small' }, `Komentāri pie noņemtām referencēm (${list.length})`)),
+    open ? commentsList(id, {}, null, { orphans: list, title: 'Komentāri', note: (c) => (hidden.has(c.file) ? 'reference noņemta no rīka' : 'fails nav atrasts') }) : null);
 }
 
 function thumb(id, it, k, i) {
@@ -154,7 +223,8 @@ function thumb(id, it, k, i) {
   isVideo(it) ? (it.thumbs && it.thumbs[0] ? h('img', { src: it.thumbs[0], alt: '', loading: 'lazy' }) : h('span', { class: 'ref-thumb__ph' }, '…')) : h('img', { src: it.url, alt: '', loading: 'lazy' }),
   isVideo(it) ? h('span', { class: 'ref-thumb__play' }, icon('play'), it.meta && it.meta.duration ? fmtDur(it.meta.duration) : '') : null,
   rp && rp.cueId === id && rp.rel === it.rel ? h('span', { class: 'ref-thumb__pick' }, 'aizstāt?') : null,
-  isShared(id, it.rel) ? h('span', { class: 'ref-thumb__client', title: 'Redz klients' }, icon('eye')) : null);
+  isShared(id, it.rel) ? h('span', { class: 'ref-thumb__client', title: 'Redz klients' }, icon('eye')) : null,
+  refOpenCount(id, it.rel) ? h('span', { class: 'ref-thumb__cnt', title: 'Neizdarīti komentāri' }, String(refOpenCount(id, it.rel))) : null);
   return el;
 }
 
@@ -192,20 +262,22 @@ export function refsGallery(id, { big = true } = {}) {
     return dropTarget(h('div', { class: 'stack-2 ideas ideas--empty' },
       h('div', { class: 'empty', style: { aspectRatio: big ? outputAR() : null, maxHeight: '40vh' } },
         icon('image'), 'Vēl nav references. Pievieno bildes, video, moodboard, ekrānuzņēmumus — tās būs redzamas šeit.'),
-      h('div', { class: 'row-gap' }, btn('Pievienot', () => chooseRefs(id), { size: 'sm', iconName: 'plus' }), hint), hid), id, { target: 'references' });
+      h('div', { class: 'row-gap' }, btn('Pievienot', () => chooseRefs(id), { size: 'sm', iconName: 'plus' }), hint), hid, orphanComments(id)), id, { target: 'references' });
   }
+  const label = h('span', { class: 'ui-muted small' }, `reference ${i + 1}/${refs.length} · ${cur.name}`);
+  const vid = isVideo(cur) ? videoView(id, cur) : null;
   const main = isVideo(cur)
-    ? h('div', { class: 'ideas__main ideas__main--video', style: big ? { aspectRatio: outputAR() } : { maxHeight: '40vh' } },
-      videoView(id, cur), h('span', { class: 'car__label' }, `reference ${i + 1}/${refs.length} · ${cur.name}`))
+    ? h('div', { class: 'stack-1 ideas__video' }, vid, label)
     : h('div', { class: 'ideas__main', style: big ? { aspectRatio: outputAR() } : { maxHeight: '40vh' } },
       h('img', { src: cur.url, alt: cur.name, onClick: () => openLightbox(refs, i, { onShow: showInFinder, resolveVideo }) }),
       h('span', { class: 'car__label' }, `reference ${i + 1}/${refs.length} · ${cur.name}`));
   return dropTarget(h('div', { class: 'ideas', 'data-refs': id },
     main,
-    isVideo(cur) ? h('div', { class: 'row-gap' }, btn('Lielā skatā', () => openLightbox(refs, i, { onShow: showInFinder, resolveVideo }), { size: 'sm', iconName: 'fullscreen' })) : null,
     replaceBox(id),
     h('div', { class: 'ideas__strip' }, refs.map((it, k) => thumb(id, it, k, i))),
-    bar, hint, hid), id, { target: 'references' });
+    bar,
+    refComments(id, cur, vid && vid.refPlayer ? vid : null),
+    hint, hid, orphanComments(id)), id, { target: 'references' });
 }
 
 /** Lightbox video: tas pats ceļš kā galerijā (pats fails vai proxy). */
@@ -231,9 +303,7 @@ export function refsCollapsed(id, collapseHead, dropTargetFn) {
 // ---------- klienta skats (0.9.5): tikai skatīšanās ----------
 function clientVideo(id, cur) {
   if (!isWeb()) return videoView(id, cur); // priekšskatījums rīkā — tas pats ceļš kā galerijā (proxy, ja vajag)
-  const v = h('video', { controls: true, loop: true, playsinline: true, preload: 'metadata', poster: cur.thumbs && cur.thumbs[0] ? cur.thumbs[0] : null, src: cur.url, 'aria-label': cur.name });
-  v.muted = true;
-  return v;
+  return refPlayer(id, cur, cur.url); // 0.9.6: klients komentē skici kā video (taimkods, marķieri, pilnekrāns)
 }
 
 /** Skices klientam — galerija bez pogām (tikai atzīmētās "Rādīt klientam"). */
@@ -245,16 +315,18 @@ export function clientRefsGallery(id, { big = true } = {}) {
   const cur = refs[i];
   const lb = () => openLightbox(refs, i, { resolveVideo: isWeb() ? async (it) => it.url : resolveVideo });
   const style = big ? { aspectRatio: outputAR() } : { maxHeight: '40vh' };
+  const vid = isVideo(cur) ? clientVideo(id, cur) : null;
   const main = isVideo(cur)
-    ? h('div', { class: 'ideas__main ideas__main--video', style }, clientVideo(id, cur), h('span', { class: 'car__label' }, `skice ${i + 1}/${refs.length}`))
+    ? h('div', { class: 'stack-1 ideas__video' }, vid, h('span', { class: 'ui-muted small' }, `skice ${i + 1}/${refs.length}`))
     : h('div', { class: 'ideas__main', style }, h('img', { src: cur.url, alt: cur.name, onClick: lb }), h('span', { class: 'car__label' }, `skice ${i + 1}/${refs.length}`));
   return h('div', { class: 'ideas', 'data-client-refs': id },
     main,
     refs.length > 1 ? h('div', { class: 'ideas__strip' }, refs.map((it, k) => h('button', {
       class: 'car__thumb ref-thumb', type: 'button', 'aria-pressed': String(k === i), title: it.name, onClick: () => { ui[id] = k; render(); },
     }, isVideo(it) ? (it.thumbs && it.thumbs[0] ? h('img', { src: it.thumbs[0], alt: '', loading: 'lazy' }) : h('span', { class: 'ref-thumb__ph' }, '▶')) : h('img', { src: it.url, alt: '', loading: 'lazy' }),
-    isVideo(it) ? h('span', { class: 'ref-thumb__play' }, icon('play'), it.meta && it.meta.duration ? fmtDur(it.meta.duration) : '') : null))) : null,
-    isVideo(cur) ? h('div', { class: 'row-gap' }, btn('Lielā skatā', lb, { size: 'sm', iconName: 'fullscreen' })) : null);
+    isVideo(it) ? h('span', { class: 'ref-thumb__play' }, icon('play'), it.meta && it.meta.duration ? fmtDur(it.meta.duration) : '') : null,
+    refOpenCount(id, refKey(it)) ? h('span', { class: 'ref-thumb__cnt' }, String(refOpenCount(id, refKey(it)))) : null))) : null,
+    refComments(id, cur, vid && vid.refPlayer ? vid : null));
 }
 
 /** Klientam zem video (kad tas jau ir): sakļauta sadaļa "Skices (N)". */

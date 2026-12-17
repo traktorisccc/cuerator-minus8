@@ -1,7 +1,7 @@
 'use strict';
 // Cuerator — Electron galvenais process: logs, piekļuve diskam, ffmpeg, failu vērošana.
 
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, clipboard, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, clipboard, safeStorage, net } = require('electron');
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
@@ -19,6 +19,10 @@ const comments = require('./core/comments');
 const ltc = require('./core/ltc');
 const publish = require('./core/publish');
 const settings = require('./core/settings');
+const update = require('./core/update');
+
+// 0.9.6 (ideja 11): ielādētājs (loader.js) — kura koda versija palaista (iebūvētā vai atjauninājums app-<versija>/)
+const LOADER = global.__cuerator_loader || { codeVersion: app.getVersion(), builtinVersion: app.getVersion(), trial: false, confirm: () => {} };
 
 let win = null;
 let watcher = null;
@@ -94,7 +98,9 @@ function handle(channel, fn) {
   });
 }
 
-handle('app:info', async () => ({ version: app.getVersion(), bins: media.findBinaries() }));
+handle('app:info', async () => ({ version: LOADER.codeVersion, appVersion: LOADER.builtinVersion, bins: media.findBinaries() }));
+// 0.9.6: saskarne ielādējusies → jaunā koda versija "gatava" (ielādētāja pārbaudes režīms beidzas)
+handle('app:ready', async () => { LOADER.confirm(); return true; });
 handle('recent:list', readRecent);
 
 handle('project:choose', async () => {
@@ -370,6 +376,78 @@ handle('publish:pull', async (root, data) => {
   return publish.pullComments(root, p.url, p.lastPassword || null);
 });
 
+// ---------- atjauninājumi (0.9.6, ideja 11) ----------
+// Pārbaude: pie palaišanas (klusi; bez interneta — nekas) un ar pogu. Instalē tikai poga "Atjaunot".
+const upd = { last: null, error: null, busy: null, installed: null, progress: null };
+const updOpts = () => ({
+  fetch: (u, o) => net.fetch(u, o), ua: LOADER.codeVersion, codeVersion: LOADER.codeVersion, appVersion: LOADER.builtinVersion,
+  userData: app.getPath('userData'), publicKey: update.builtinKey(),
+});
+function updStatus() {
+  const s = require('./loader').readState(app.getPath('userData'));
+  return {
+    codeVersion: LOADER.codeVersion, appVersion: LOADER.builtinVersion, fromUpdate: LOADER.codeVersion !== LOADER.builtinVersion,
+    packaged: app.isPackaged, hasKey: !!update.builtinKey(), last: upd.last, error: upd.error, busy: upd.busy, progress: upd.progress,
+    installed: upd.installed, notice: s.notice || null, releasesUrl: update.RELEASES_URL,
+  };
+}
+const updSend = () => send('update:status', updStatus());
+async function updCheck({ quiet = false } = {}) {
+  if (upd.busy) return updStatus();
+  upd.busy = 'check'; if (!quiet) updSend();
+  try { upd.last = await update.check(updOpts()); upd.error = null; } catch (e) { if (!quiet) upd.error = e.message || String(e); }
+  upd.busy = null;
+  updSend();
+  return updStatus();
+}
+handle('update:status', async () => updStatus());
+handle('update:check', async () => updCheck());
+handle('update:install', async () => {
+  const st = upd.last;
+  if (!st || (st.status !== 'code' && st.status !== 'app')) throw new Error('Nav ko atjaunot — vispirms "Pārbaudīt"');
+  if (upd.busy) throw new Error('Jau notiek');
+  const m = st.manifest;
+  if (st.status === 'app') {
+    const r = await dialog.showMessageBox(win, {
+      type: 'question', buttons: ['Atjaunot un restartēt', 'Atcelt'], defaultId: 0, cancelId: 1,
+      message: `Atjaunot visu lietotni uz ${m.version}?`,
+      detail: `Lejupielāde ≈ ${m.app.size ? fmtMB(m.app.size) : '?'}. Pēc pārbaudes Cuerator aizvērsies, nomainīs lietotni un atvērsies no jauna.\n\n`
+        + 'macOS var pajautāt atļauju lietotnei mainīt citas lietotnes ("App Management") — atļauj. Projekta faili netiek aiztikti.',
+    });
+    if (r.response !== 0) return { canceled: true };
+  }
+  upd.busy = 'install'; upd.error = null; upd.progress = { got: 0, total: (m[st.status] && m[st.status].size) || 0 }; updSend();
+  let lastSend = 0;
+  const onProgress = (got, total) => { upd.progress = { got, total }; if (Date.now() - lastSend > 300) { lastSend = Date.now(); updSend(); } };
+  try {
+    if (st.status === 'code') {
+      const r = await update.installCode(m, { ...updOpts(), onProgress });
+      upd.installed = { version: r.version, kind: 'code' };
+      return { installed: r.version };
+    }
+    const { execFile, spawn } = require('child_process');
+    const run = require('util').promisify(execFile);
+    const r = await update.installApp(m, {
+      ...updOpts(), onProgress, exe: app.getPath('exe'), pid: process.pid, run,
+      spawn: (cmd, a) => spawn(cmd, a, { detached: true, stdio: 'ignore' }).unref(),
+    });
+    upd.installed = { version: r.version, kind: 'app' };
+    setTimeout(() => app.quit(), 300);
+    return { installed: r.version, app: true };
+  } catch (e) {
+    upd.error = e.message || String(e);
+    throw e;
+  } finally { upd.busy = null; upd.progress = null; updSend(); }
+});
+handle('update:restart', async () => { app.relaunch(); setTimeout(() => app.quit(), 100); return true; });
+handle('update:dismissNotice', async () => {
+  const L = require('./loader');
+  const s = L.readState(app.getPath('userData'));
+  s.notice = null;
+  L.writeState(app.getPath('userData'), s);
+  return updStatus();
+});
+
 // ---------- LTC saraksts → PDF (0.6.1) ----------
 /** Klipa garums numuram: aktīvais server fails, citādi build / stage. */
 function clipDurations(scanCues) {
@@ -625,6 +703,8 @@ app.whenReady().then(() => {
   if (process.platform === 'darwin' && app.dock && !app.isPackaged) { try { app.dock.setIcon(path.join(__dirname, 'launcher', 'Cuerator.png')); } catch { /* nav kritiski */ } }
   buildMenu();
   createWindow();
+  // 0.9.6: atjauninājumu pārbaude pēc palaišanas — klusi (bez interneta vai GitHub nepieejams → nekas)
+  setTimeout(() => { updCheck({ quiet: true }).catch(() => {}); }, 4000);
 });
 app.on('window-all-closed', () => app.quit());
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

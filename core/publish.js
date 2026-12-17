@@ -121,7 +121,9 @@ function buildPub(root, data, scan, events = [], { logo = null } = {}) {
         const lp = urlToPath(r.thumb);
         if (lp && fs.existsSync(lp)) { const rel = `kadri/${path.basename(r.file, '.mp4')}_s.jpg`; media.push({ remote: rel, local: lp, kind: 'image' }); thumbs = [rel]; }
       }
-      ideas.push({ rel: r.remote, name: r.name, url: r.remote, kind: r.kind, thumbs, meta: r.kind === 'video' ? { codec: 'h264', duration: r.duration } : {} });
+      // 0.9.6 (ideja 13): origRel — oriģinālais references/… ceļš; klienta komentārs pie skices to ieraksta "file" laukā,
+      // lai rīkā tas nonāk pie tās pašas references (kā build/stage web kopijām)
+      ideas.push({ rel: r.remote, origRel: r.rel, name: r.name, url: r.remote, kind: r.kind, thumbs, meta: r.kind === 'video' ? { codec: 'h264', duration: r.duration } : {} });
     }
     cues[id].refsClient = ideas.map((x) => x.rel);
     sc[id] = { roles, active, tests: [], ideas, hiddenFiles: [], materials: {}, materialFiles: 0, lyrics: {}, missingPinned: [], newer: {} };

@@ -12,7 +12,7 @@ async function call(channel, ...args) {
 contextBridge.exposeInMainWorld('cuerator', {
   call,
   on(channel, fn) {
-    const allowed = ['disk:changed', 'media:updated', 'intake:progress', 'menu:rescan', 'menu:home', 'menu:undo', 'menu:redo', 'app:willClose', 'delivery:progress', 'publish:progress', 'publish:authorSync'];
+    const allowed = ['disk:changed', 'media:updated', 'intake:progress', 'menu:rescan', 'menu:home', 'menu:undo', 'menu:redo', 'app:willClose', 'delivery:progress', 'publish:progress', 'publish:authorSync', 'update:status'];
     if (!allowed.includes(channel)) return () => {};
     const h = (_e, payload) => fn(payload);
     ipcRenderer.on(channel, h);

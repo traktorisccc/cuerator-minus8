@@ -1,4 +1,4 @@
-// Cuerator 4 — komentāri → After Effects marķieri (2026-12-17, v5: autora vārds no project.json "authors"; v4: izdarītos noņem bez jautāšanas)
+// Cuerator 4 — komentāri → After Effects marķieri (2026-12-17, v6: reference/skiču komentārus neliek; v5: autora vārds no project.json "authors"; v4: izdarītos noņem bez jautāšanas)
 // Kad: kad gribi redzēt Cuerator komentārus AE. Palaiž atvērtajā SHOW projektā (tajā, kur ir <īsais>_build kompozīcijas).
 // Ko dara (sinhronizācija):
 //   1) nolasa PROJEKTI/Cuerator/komentari/*.jsonl (tikai no ŠĪ projekta mapes) un project.json (numuru īsie nosaukumi);
@@ -11,7 +11,7 @@
 // Izņēmums no "AE darbības tikai pievienojošas" — tikai rīka paša marķieriem (autora lēmums 2026-12-01).
 // v4: kļūdas gadījumā — paziņojums ar skripta nosaukumu, rindu un ko darīt (nevis AE vispārīgais "line 1" logs).
 (function () {
-    var SKRIPTS = "Cuerator 4 (komentāri → AE marķieri) v4";
+    var SKRIPTS = "Cuerator 4 (komentāri → AE marķieri) v6";
     var undoOpen = false;
     try {
     // ---- IESTATĪJUMI ----
@@ -62,7 +62,9 @@
     }
     ev.sort(function (a, b) { return String(a.at) < String(b.at) ? -1 : String(a.at) > String(b.at) ? 1 : 0; });
     var C = {};
-    for (var e = 0; e < ev.length; e++) if (ev[e].type === "comment" && ev[e].id && !C[ev[e].id]) { C[ev[e].id] = ev[e]; C[ev[e].id].state = "open"; }
+    // v6 (0.9.6): komentāri pie referencēm/skicēm (role "ref") nav par _build video — tos marķieros neliek
+    // (citādi tie nonāktu kompozīcijas sākumā: bildei taimkoda nav)
+    for (var e = 0; e < ev.length; e++) if (ev[e].type === "comment" && ev[e].id && !C[ev[e].id] && ev[e].role !== "ref") { C[ev[e].id] = ev[e]; C[ev[e].id].state = "open"; }
     for (var e2 = 0; e2 < ev.length; e2++) {
         var x = ev[e2];
         if (x.type === "state" && C[x.comment]) C[x.comment].state = x.state;

@@ -337,7 +337,25 @@ function brandRow() {
         class: `ui-btn ui-btn--sm ui-btn--icon ${state.view === 'iestatijumi' ? '' : 'ui-btn--ghost'}`, type: 'button', title: 'Iestatījumi',
         'aria-label': 'Iestatījumi', 'aria-pressed': String(state.view === 'iestatijumi'), 'data-settings': '', onClick: () => openSettings(),
       }, icon('gear')),
-      state.settings && !state.settings.saved ? h('span', { class: 'brand__dot', title: 'Iestatījumi: ieraksti savu vārdu' }) : null));
+      state.settings && !state.settings.saved ? h('span', { class: 'brand__dot', title: 'Iestatījumi: ieraksti savu vārdu' })
+        : updateAvailable() ? h('span', { class: 'brand__dot brand__dot--update', 'data-update-dot': '', title: `Pieejama jauna versija ${state.update.last.manifest.version} — Iestatījumi → Atjauninājumi` }) : null));
+}
+
+/** 0.9.6 (ideja 11): pieejams atjauninājums (koda pakete vai visa lietotne) — atzīme pie zobrata. */
+export function updateAvailable() {
+  const u = state.update;
+  return !!(u && u.last && (u.last.status === 'code' || u.last.status === 'app') && !(u.installed && u.installed.version === u.last.manifest.version));
+}
+async function loadUpdate() {
+  if (isWeb()) return;
+  try { state.update = await call('update:status'); } catch { state.update = null; }
+}
+if (!isWeb() && api && api.on) {
+  api.on('update:status', (u) => {
+    const before = updateAvailable();
+    state.update = u;
+    if (state.view === 'iestatijumi' || before !== updateAvailable()) requestRender();
+  });
 }
 
 /** Iestatījumi — no jebkura skata; "Atpakaļ" atgriež turp, no kurienes atnāca. */
@@ -581,6 +599,12 @@ export function dropReport(r) {
     state.hasDraft = !!(await call('draft:load'));
     const info = await call('app:info');
     state.bins = info.bins;
+    state.appInfo = info;
   } catch { /* nav kritiski */ }
+  await loadUpdate();
   render();
+  // 0.9.6: saskarne ielādējusies → ielādētājs jauno koda versiju atzīmē kā derīgu (pārbaudes režīms beidzas)
+  call('app:ready').catch(() => {});
+  const n = state.update && state.update.notice;
+  if (n && n.text) notify(n.text, { action: 'Iestatījumi', onClick: () => openSettings() });
 })();

@@ -13,10 +13,18 @@ const isOpen = (c) => c.state === 'open';
 const isDone = (c) => c.state === 'done';
 const ROLE_SHORT = { build: 'build', stage: 'stage' };
 const isClientC = (c) => c.author === 'klients';
+// 0.9.6 (ideja 13): komentāri pie referencēm (skicēm) — role 'ref', file = oriģinālais references/… ceļš (arī klienta lapā,
+// caur origRel). Katrai referencei savs saraksts; build/stage sarakstā un AE marķieros tie neparādās.
+export const isRefC = (c) => c.role === 'ref';
+/** Reference faila atslēga komentāriem: oriģinālais rel (klienta lapā web kopijai — origRel). */
+export const refKey = (file) => (file && (file.origRel || file.rel)) || '';
+const isRefFile = (file) => !!file && file.role === 'ref';
+/** Saraksta / atlases atslēga: numurs (video) vai numurs + reference. */
+const listKey = (cueId, file) => (isRefFile(file) ? `${cueId}:ref:${refKey(file)}` : cueId);
 /** Fails, pie kura komentārs rakstīts, šis ir? (arī pēc pārvietošanas — origRel) */
-const onFile = (c, file) => !!file && (c.file === file.rel || (file.origRel && c.file === file.origRel)
+const onFile = (c, file) => !!file && (isRefFile(file) ? c.file === refKey(file) : (c.file === file.rel || (file.origRel && c.file === file.origRel)
   // klienta komentāri rakstīti pie web kopijas — tā pati loma un versija (0.7)
-  || (isClientC(c) && c.role === file.role && Number(c.version) === Number(file.version)));
+  || (isClientC(c) && c.role === file.role && Number(c.version) === Number(file.version))));
 
 // ---------- ielāde ----------
 /** Komentāri + klienta apstiprinājumi (no diska Cuerator; no servera web skatītājā). */
@@ -148,10 +156,21 @@ export function approvalBar(cueId) {
  * 0.5 (autora lēmums 2026-12-01): komentārs pieder numuram + taimkodam, nevis lomai — build un stage ir viena garuma,
  * tāpēc komentārs redzams abu video taimlainos un vienā sarakstā. Pie komentāra — kur rakstīts ("build v5").
  */
-export function cueComments(cueId) {
+export function cueComments(cueId, ref = null) {
   // Klienta skatā (web un priekšskatījums) — tikai klienta komentāri; autora iekšējie klientam nav redzami (0.7)
   const f = isClient() ? 'klients' : ((state.ui.cmtFilter || {})[cueId] || 'all');
-  return (state.comments || []).filter((c) => c.cue === cueId && live(c) && (f === 'all' || c.author === f));
+  return (state.comments || []).filter((c) => c.cue === cueId && live(c) && inScope(c, ref) && (f === 'all' || c.author === f));
+}
+/** 0.9.6: ref null — video komentāri (build/stage); ref — vienas references komentāri. */
+const inScope = (c, ref) => (ref ? isRefC(c) && c.file === ref : !isRefC(c));
+/** 0.9.6: neatrisinātie vienai referencei (miniatūras skaitlim). */
+export function refOpenCount(cueId, rel) {
+  return (state.comments || []).filter((c) => c.cue === cueId && c.state === 'open' && isRefC(c) && c.file === rel && (!isClient() || isClientC(c))).length;
+}
+/** 0.9.6: komentāri pie referencēm, kuru rīkā vairs nav (noņemtas no rīka vai fails pazudis) — nezūd. */
+export function orphanRefComments(cueId, rels) {
+  const have = new Set(rels);
+  return (state.comments || []).filter((c) => c.cue === cueId && isRefC(c) && c.state !== 'hidden' && !have.has(c.file));
 }
 
 /** Neatrisināto (bez ✓) skaits numuram (Setlist, Storyboard). */
@@ -170,6 +189,7 @@ export function countChip(cueId) {
 
 /** Kur rakstīts: "build v5". */
 export function whereLabel(c) {
+  if (isRefC(c)) return isClient() ? 'skice' : 'reference';
   return `${ROLE_SHORT[c.role] || c.role || ''} v${c.version || 1}`.trim();
 }
 
@@ -251,7 +271,7 @@ export function startPolling(every = 30000) {
 
 /** Atzīmes taimlainam: visi numura atvērtie + šajā failā rakstītie izdarītie. */
 const markerShown = (cueId, file) => {
-  const showDone = !!((state.ui.cmtList || {})[cueId] || {}).showClosed;
+  const showDone = !!((state.ui.cmtList || {})[listKey(cueId, file)] || {}).showClosed;
   return (c) => isOpen(c) || (showDone && onFile(c, file));
 };
 /** Kartītes ieraksts (pilnekrānā un, pavelkot peli virs marķiera, arī ārpus tā). */
@@ -265,9 +285,9 @@ const cardItem = (c, fps) => {
  * Krāsa — pēc atvērtā (ja tāds ir), citādi izdarītā. Uzspiežot — pirmais (vai izvēlētais) šī kadra komentārs.
  */
 export function markersFor(cueId, role, file, fps, onPick) {
-  const sel = (state.ui.cmtSel || {})[cueId];
+  const sel = (state.ui.cmtSel || {})[listKey(cueId, file)];
   const at = (c) => c.tcIn / (c.fps || fps);
-  const list = cueComments(cueId).filter(markerShown(cueId, file)).sort((a, b) => at(a) - at(b) || String(a.at).localeCompare(String(b.at)));
+  const list = cueComments(cueId, isRefFile(file) ? refKey(file) : null).filter(markerShown(cueId, file)).sort((a, b) => at(a) - at(b) || String(a.at).localeCompare(String(b.at)));
   const groups = [];
   for (const c of list) {
     const key = `${Math.round(at(c) * fps)}:${c.tcOut != null ? Math.round((c.tcOut / (c.fps || fps)) * fps) : ''}`;
@@ -303,7 +323,7 @@ export function markersFor(cueId, role, file, fps, onPick) {
 export function subtitlesAt(cueId, t, fps, { paused = false, file = null } = {}) {
   const at = (c) => c.tcIn / (c.fps || fps);
   const item = (c) => cardItem(c, fps);
-  const list = cueComments(cueId);
+  const list = cueComments(cueId, isRefFile(file) ? refKey(file) : null);
   if (paused) {
     const here = list.filter(markerShown(cueId, file)).filter((c) => Math.abs(at(c) - t) < 0.5 / (c.fps || fps));
     if (here.length) return here.map(item);
@@ -317,10 +337,10 @@ export function subtitlesAt(cueId, t, fps, { paused = false, file = null } = {})
 
 export function setAfterAdd(fn) { afterAdd = fn; }
 
-const uiKey = (cueId, role) => `${cueId}:${role}`;
-function inputUi(cueId, role) {
+const uiKey = (cueId, role, file = null) => (role === 'ref' ? `${cueId}:ref:${refKey(file)}` : `${cueId}:${role}`);
+function inputUi(key) {
   const all = (state.ui.cmt = state.ui.cmt || {});
-  return (all[uiKey(cueId, role)] = all[uiKey(cueId, role)] || { text: '', sending: false, error: null, errT: null, retry: null });
+  return (all[key] = all[key] || { text: '', sending: false, error: null, errT: null, retry: null });
 }
 
 /** 0.9.2: zem lauka — "Sūta…" vai kļūda (sarkana) ar servera atbildi un "Mēģināt vēlreiz". */
@@ -354,15 +374,15 @@ function paintInput(key) {
  * (tajā pašā kadrā, kur rakstīts).
  * getPlayer — funkcija, kas atgriež atskaņotāja api (atskaņotājs tiek izveidots pēc lauka).
  */
-export function commentInput(cueId, role, file, getPlayer) {
-  const fps = state.data.tech.fps || 25;
-  const key = uiKey(cueId, role);
-  const ui = inputUi(cueId, role);
-  const p = () => getPlayer && getPlayer();
+export function commentInput(cueId, role, file, getPlayer, { still = false, fps: fpsIn = null } = {}) {
+  const fps = fpsIn || state.data.tech.fps || 25;
+  const key = uiKey(cueId, role, file);
+  const ui = inputUi(key);
+  const p = () => (still ? null : getPlayer && getPlayer());
   const send = async (tFixed = null) => {
     const text = (ui.text || '').trim();
     if (!text || ui.sending) return;
-    const t = tFixed != null ? tFixed : (p() ? p().time() : 0);
+    const t = still ? 0 : tFixed != null ? tFixed : (p() ? p().time() : 0); // 0.9.6: bildei — par visu bildi (taimkoda nav)
     ui.sending = true;
     ui.error = null;
     ui.errT = t;
@@ -379,8 +399,10 @@ export function commentInput(cueId, role, file, getPlayer) {
   };
   ui.retry = () => send(ui.errT);
   const ta = h('textarea', {
-    class: 'ui-input cmt-ta', rows: 1, placeholder: `Komentārs šajā kadrā… (C) · ${ENTER_HINT}`, 'aria-label': `Komentārs šajā kadrā (${role})`, 'data-cmt': key,
-    title: `Komentārs tiek piesaistīts kadram, ko rāda atskaņotājs, kad spied Enter. ${ENTER_HINT}. Kadru maina: ← → (tukšā laukā), ⌥← / ⌥→ (rakstot), ⇧ — pa sekundei.`,
+    class: 'ui-input cmt-ta', rows: 1, 'data-cmt': key,
+    placeholder: still ? `Komentārs par šo bildi… · ${ENTER_HINT}` : `Komentārs šajā kadrā… (C) · ${ENTER_HINT}`,
+    'aria-label': still ? 'Komentārs par bildi' : `Komentārs šajā kadrā (${role === 'ref' ? 'reference' : role})`,
+    title: still ? `Komentārs par visu bildi. ${ENTER_HINT}.` : `Komentārs tiek piesaistīts kadram, ko rāda atskaņotājs, kad spied Enter. ${ENTER_HINT}. Kadru maina: ← → (tukšā laukā), ⌥← / ⌥→ (rakstot), ⇧ — pa sekundei.`,
     onFocus: () => { if (p()) p().pause(); },
     onInput: (e) => { ui.text = e.target.value; autoGrow(e.target); },
     onKeydown: (e) => {
@@ -396,7 +418,7 @@ export function commentInput(cueId, role, file, getPlayer) {
   ta.value = ui.text;
   ta.readOnly = !!ui.sending;
   if (ui.text) requestAnimationFrame(() => autoGrow(ta));
-  const sendBtn = h('button', { class: 'ui-btn ui-btn--sm cmt-new__send', type: 'button', title: 'Pievienot komentāru šajā kadrā (Enter)', disabled: !!ui.sending, onClick: () => send() }, icon('comment'), 'Pievienot');
+  const sendBtn = h('button', { class: 'ui-btn ui-btn--sm cmt-new__send', type: 'button', title: still ? 'Pievienot komentāru par bildi (Enter)' : 'Pievienot komentāru šajā kadrā (Enter)', disabled: !!ui.sending, onClick: () => send() }, icon('comment'), 'Pievienot');
   return h('div', { class: 'cmt-new', 'data-cmt-box': key, 'aria-busy': String(!!ui.sending) },
     ta,
     sendBtn,
@@ -404,26 +426,34 @@ export function commentInput(cueId, role, file, getPlayer) {
 }
 
 /** No atskaņotāja (taustiņš C vai labais klikšķis uz taimlaina): atskaņotājs jau ir vietā — fokuss komentāra laukā. */
-export function startComment(cueId, role) {
-  focusComment(cueId, role);
+export function startComment(cueId, role, file = null) {
+  focusComment(cueId, role, file);
 }
 
 /**
  * Kopīgais komentāru saraksts numura apakšā (0.6) — viens visiem video. players — { build, stage } atskaņotāju elementi
  * (klikšķis uz taimkoda pāriet uz vietu tajā video, kur komentārs rakstīts). extra — papildu pogas virsrakstā.
  */
-export function commentsList(cueId, players, extra = null) {
+export function commentsList(cueId, players, extra = null, opts = {}) {
+  // 0.9.6 (ideja 13): opts.ref — vienas references saraksts (fails ar role 'ref'); opts.still — bilde (bez taimkoda);
+  // opts.orphans — komentāri pie referencēm, kuru rīkā vairs nav (opts.note(c) — piezīme pie katra)
+  const { ref = null, still = false, orphans = null, note = null, title = null } = opts;
   const fps = state.data.tech.fps || 25;
-  const k = cueId;
+  const scope = ref ? refKey(ref) : null;
+  const k = orphans ? `${cueId}:orphans` : listKey(cueId, ref);
   const lui = ((state.ui.cmtList = state.ui.cmtList || {})[k] = (state.ui.cmtList || {})[k] || { showClosed: false, reply: null });
-  const all = cueComments(cueId);
-  const anyClient = !isClient() && (state.comments || []).some((c) => c.cue === cueId && live(c) && isClientC(c));
   const flt = (state.ui.cmtFilter || {})[cueId] || 'all';
+  const fShow = (c) => (isClient() ? isClientC(c) : flt === 'all' || c.author === flt);
+  const all = orphans ? orphans.filter((c) => live(c) && fShow(c)) : cueComments(cueId, scope);
+  const inHere = (c) => (orphans ? orphans.includes(c) : c.cue === cueId && inScope(c, scope));
+  const anyClient = !isClient() && (state.comments || []).some((c) => inHere(c) && live(c) && isClientC(c));
   // 0.9.2: izdzēstie — tikai rīkā (ar "Rādīt izdarītos"): sarkana svītra, "izdzēsts", "Atjaunot"
-  const deleted = isClient() ? [] : (state.comments || []).filter((c) => c.cue === cueId && c.state === 'hidden' && (flt === 'all' || c.author === flt));
-  if (!all.length && !deleted.length && !extra && !anyClient && !isClient()) return null;
+  const deleted = isClient() ? [] : (state.comments || []).filter((c) => inHere(c) && c.state === 'hidden' && (flt === 'all' || c.author === flt));
+  if (!all.length && !deleted.length && !extra && !anyClient && !isClient() && !ref) return null;
+  const noTc = (c) => still || (orphans && isRefC(c) && !/\.(mp4|mov|m4v|webm|mkv|avi|mxf)$/i.test(c.file || ''));
   const seek = (c) => {
     state.ui.cmtSel = { ...(state.ui.cmtSel || {}), [k]: c.id };
+    if (noTc(c) || orphans) { render(); return; }
     const pl = (players[c.role] || players.build || players.stage);
     if (pl && pl.player) { pl.player.pause(); pl.player.seekTo(c.tcIn / (c.fps || fps)); pl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
     render();
@@ -433,6 +463,11 @@ export function commentsList(cueId, players, extra = null) {
   const shown = all.filter((c) => isOpen(c) || lui.showClosed).concat(lui.showClosed ? deleted : [])
     .sort((a, b) => a.tcIn / (a.fps || fps) - b.tcIn / (b.fps || fps));
   const mine = (c) => !isClient() || isClientC(c); // dzēst: -8 — jebkuru; klients — savus
+  // 0.9.6: bildei taimkoda nav — "bilde"; video — taimkods (klikšķis pāriet uz vietu)
+  const tcCell = (c, t) => (noTc(c)
+    ? h('span', { class: 'cmt__tc cmt__tc--still', title: 'Par visu bildi' }, orphans && !still ? '—' : 'bilde')
+    : h('button', { class: 'cmt__tc', type: 'button', title: 'Pāriet uz šo vietu', onClick: () => seek(c) },
+      fmtTC(t, c.fps || fps), c.tcOut != null ? h('span', { class: 'ui-muted', style: { display: 'block' } }, `– ${fmtTC(c.tcOut / (c.fps || fps), c.fps || fps)}`) : null));
 
   const row = (c) => {
     const r = lui.reply && lui.reply.id === c.id ? lui.reply : null;
@@ -473,13 +508,13 @@ export function commentsList(cueId, players, extra = null) {
     if (r) r.retry = sendReply;
     return h('div', { class: `cmt ${sel ? 'is-sel' : ''} ${isDone(c) ? 'is-done' : ''} ${isClientC(c) && !isClient() ? 'cmt--client' : ''}` },
       check,
-      h('button', { class: 'cmt__tc', type: 'button', title: 'Pāriet uz šo vietu', onClick: () => seek(c) },
-        fmtTC(t, c.fps || fps), c.tcOut != null ? h('span', { class: 'ui-muted', style: { display: 'block' } }, `– ${fmtTC(c.tcOut / (c.fps || fps), c.fps || fps)}`) : null),
+      tcCell(c, t),
       h('div', { class: 'cmt__body' },
         h('span', { class: 'cmt__text' }, c.text),
         h('span', { class: 'cmt__meta' },
           isClientC(c) && isFresh(c.id) ? newTag() : null,
-          `${authorName(c.author)} · ${whereLabel(c)} · ${fmtDate(Date.parse(c.at))}`,
+          `${authorName(c.author)} · ${orphans ? (c.file || '').split('/').pop() : whereLabel(c)} · ${fmtDate(Date.parse(c.at))}`,
+          note ? [' · ', h('span', { class: 'cmt__label' }, note(c))] : null,
           isDone(c) ? [' · ', h('span', { class: 'cmt__label is-done' }, 'izdarīts'),
             h('span', { class: 'cmt__done' }, ` ${authorName(c.doneBy) || ''}${c.doneAt ? `, ${fmtDateTime(Date.parse(c.doneAt))}` : ''}`)] : null),
         c.replies.map((x) => h('div', { class: 'cmt__reply' },
@@ -501,7 +536,7 @@ export function commentsList(cueId, players, extra = null) {
     const del = [...(c.history || [])].reverse().find((x) => x.state === 'hidden');
     return h('div', { class: `cmt is-deleted ${isClientC(c) ? 'cmt--client' : ''}` },
       h('span', { class: 'cmt__check is-deleted', 'aria-hidden': 'true' }),
-      h('button', { class: 'cmt__tc', type: 'button', title: 'Pāriet uz šo vietu', onClick: () => seek(c) }, fmtTC(t, c.fps || fps)),
+      tcCell(c, t),
       h('div', { class: 'cmt__body' },
         h('span', { class: 'cmt__text' }, c.text),
         h('span', { class: 'cmt__meta' },
@@ -513,10 +548,10 @@ export function commentsList(cueId, players, extra = null) {
         btn('Atjaunot', () => setState(c, 'open'), { size: 'sm', iconName: 'refresh', title: isClientC(c) ? 'Atjaunot komentāru (atkal atvērts — klients to atkal redzēs)' : 'Atjaunot komentāru (atkal atvērts)' })));
   }
 
-  return h('section', { class: 'cmts', 'aria-label': 'Komentāri' },
+  return h('section', { class: 'cmts', 'aria-label': title || 'Komentāri', 'data-cmts': ref ? `ref:${scope}` : orphans ? 'orphans' : 'video' },
     h('div', { class: 'row-gap' },
-      h('span', { class: 'ui-overline' }, `Komentāri${all.length ? ` (${all.length})` : ''}${openN ? ` · ${openN} neizdarīti` : ''}`),
-      h('span', { class: 'ui-muted small' }, 'kopīgi build un stage'),
+      h('span', { class: 'ui-overline' }, `${title || 'Komentāri'}${all.length ? ` (${all.length})` : ''}${openN ? ` · ${openN} neizdarīti` : ''}`),
+      h('span', { class: 'ui-muted small' }, orphans ? 'references, kuru rīkā vairs nav' : ref ? (still ? (isClient() ? 'par šo skici' : 'par šo bildi') : (isClient() ? 'šai skicei' : 'šai referencei')) : 'kopīgi build un stage'),
       h('span', { style: { flex: 1 } }),
       anyClient ? h('div', { class: 'seg', role: 'group', 'aria-label': 'Kuru komentāri' }, [['all', 'Visi'], [me().id, authorName(me().id) || 'Mani'], ['klients', 'Klients']].map(([key, l]) => h('button', {
         class: `ui-btn ui-btn--sm ${flt === key ? '' : 'ui-btn--ghost'}`, type: 'button', 'aria-pressed': String(flt === key),
@@ -527,11 +562,11 @@ export function commentsList(cueId, players, extra = null) {
         h('input', { type: 'checkbox', checked: !!lui.showClosed, onChange: (e) => { lui.showClosed = e.target.checked; render(); } }),
         `Rādīt izdarītos (${done.length})${deleted.length ? ` · izdzēstos (${deleted.length})` : ''}`) : null),
     shown.length ? h('div', { class: 'cmts' }, shown.map((c) => row(c)))
-      : h('span', { class: 'ui-muted small' }, all.length ? 'Viss izdarīts.' : isWeb() ? 'Komentāru vēl nav. Spied C vai uzklikšķini laukā zem video.' : 'Komentāru vēl nav.'));
+      : h('span', { class: 'ui-muted small' }, all.length ? 'Viss izdarīts.' : isWeb() && !still ? 'Komentāru vēl nav. Spied C vai uzklikšķini laukā zem video.' : 'Komentāru vēl nav.'));
 }
 
 /** Fokuss konkrētā video komentāra laukā. */
-export function focusComment(cueId, role) {
-  const el = document.querySelector(`textarea[data-cmt="${uiKey(cueId, role)}"]`);
+export function focusComment(cueId, role, file = null) {
+  const el = document.querySelector(`textarea[data-cmt="${CSS.escape(uiKey(cueId, role, file))}"]`);
   if (el) { el.focus(); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 }

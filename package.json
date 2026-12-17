@@ -1,15 +1,20 @@
 {
   "name": "cuerator",
   "productName": "Cuerator",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "description": "Skatuves video sagatavošana un pārskatīšana — prototips (Ievade + Setlist)",
   "author": "-8",
   "private": true,
-  "main": "main.js",
+  "main": "loader.js",
+  "cuerator": {
+    "minApp": "0.9.6"
+  },
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/core.test.js",
-    "dist": "bash scripts/dist.sh"
+    "test": "node --test test/core.test.js test/update.test.js",
+    "dist": "bash scripts/dist.sh",
+    "release": "node scripts/release.js",
+    "release:key": "node scripts/release.js --keygen"
   },
   "dependencies": {
     "@ffprobe-installer/ffprobe": "^2.1.2",
@@ -40,7 +45,8 @@
       "!README.md",
       "!node_modules/@ffprobe-installer/linux-*{,/**}",
       "!node_modules/@ffprobe-installer/win32-*{,/**}",
-      "!node_modules/@ffprobe-installer/darwin-x64{,/**}"
+      "!node_modules/@ffprobe-installer/darwin-x64{,/**}",
+      "!relizes{,/**}"
     ],
     "mac": {
       "target": [
