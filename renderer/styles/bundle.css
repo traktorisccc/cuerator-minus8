@@ -1,0 +1,110 @@
+/* Dizains manai platformai — komponentu stili. Vērtības tikai no tokens.css mainīgajiem. */
+
+/* ---------- pamats ---------- */
+body { margin: 0; font-family: var(--font-sans); font-size: 14px; line-height: 20px; background: var(--surface); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.ui-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: var(--space-4); }
+.ui-stack { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); }
+.ui-tc { font-family: var(--font-mono); font-size: 13px; line-height: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.ui-muted { color: var(--ink-muted); }
+.ui-overline { font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; color: var(--ink-muted); }
+.ui-icon { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+:where(.ui-btn, .ui-input, .ui-tab, .ui-cue, .ui-clip, .ui-link):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* ---------- Button ---------- */
+.ui-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); height: var(--control-md); padding: 0 var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; }
+.ui-btn:hover { background: var(--surface-raised); }
+.ui-btn[aria-pressed="true"] { background: var(--surface-selected); }
+.ui-btn--primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.ui-btn--primary:hover { background: var(--primary); opacity: .88; }
+.ui-btn--ghost { border-color: transparent; color: var(--ink-muted); }
+.ui-btn--ghost:hover { color: var(--ink); }
+.ui-btn--danger { color: var(--danger); }
+.ui-btn--sm { height: var(--control-sm); padding: 0 var(--space-2); font-size: 13px; }
+.ui-btn--lg { height: var(--control-lg); padding: 0 var(--space-4); }
+.ui-btn--icon { width: var(--control-md); padding: 0; flex: none; }
+.ui-btn--icon.ui-btn--sm { width: var(--control-sm); }
+.ui-btn:disabled { cursor: default; opacity: 1; background: transparent; border-color: var(--line); color: var(--ink-disabled); }
+.ui-btn--primary:disabled { background: var(--surface-raised); border-color: var(--surface-raised); }
+
+/* ---------- Input ---------- */
+.ui-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 220px; }
+.ui-field > label { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--ink-muted); }
+.ui-field > .ui-help { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.ui-field > .ui-help--error { color: var(--danger); }
+.ui-input { box-sizing: border-box; height: var(--control-md); padding: 0 var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface-raised); color: var(--ink); font: inherit; font-size: 14px; }
+.ui-input::placeholder { color: var(--ink-muted); }
+.ui-input:focus-visible { border-color: var(--accent); outline-offset: 1px; }
+.ui-input[aria-invalid="true"] { border-color: var(--danger); }
+.ui-input--tc { font-family: var(--font-mono); font-variant-numeric: tabular-nums; width: 132px; }
+
+/* ---------- Tabs (skatu pārslēgs) ---------- */
+.ui-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--surface-raised); }
+.ui-tab { height: 28px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-muted); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.ui-tab:hover { color: var(--ink); }
+.ui-tab[aria-selected="true"] { background: var(--surface-selected); color: var(--ink); }
+
+/* ---------- Badge (statuss) ---------- */
+.ui-badge { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--line); color: var(--ink); font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; }
+.ui-badge::before { content: ""; width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--ink-muted); }
+.ui-badge--success::before { background: var(--success); }
+.ui-badge--warning::before { background: var(--warning); }
+.ui-badge--danger::before  { background: var(--danger); }
+.ui-badge--accent::before  { background: var(--accent); }
+
+/* ---------- TopBar ---------- */
+.ui-topbar { display: flex; align-items: center; gap: var(--space-4); height: var(--topbar-height); padding: 0 var(--space-4); background: var(--bg); border-bottom: 1px solid var(--line); }
+.ui-topbar__project { display: flex; flex-direction: column; min-width: 0; }
+.ui-topbar__name { font-size: 14px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-topbar__meta { font-size: 12px; line-height: 16px; color: var(--ink-muted); white-space: nowrap; }
+.ui-topbar__spacer { flex: 1; }
+.ui-topbar__actions { display: flex; align-items: center; gap: var(--space-2); }
+.ui-avatar { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-full); background: var(--surface-selected); color: var(--ink); font-size: 11px; font-weight: 600; }
+
+/* ---------- ClipCard ---------- */
+.ui-clip { display: flex; flex-direction: column; gap: var(--space-2); width: 240px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-lg); }
+.ui-clip__thumb { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-lg); background: var(--viewer); overflow: hidden; outline: 1px solid var(--line); outline-offset: -1px; }
+.ui-clip__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ui-clip__tc { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--viewer); color: var(--on-viewer); font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.ui-clip__body { display: flex; flex-direction: column; gap: 2px; padding: 0 2px; }
+.ui-clip__title { font-size: 14px; line-height: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-clip__meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.ui-clip[aria-selected="true"] .ui-clip__thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- CueTable ---------- */
+.ui-cues { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ui-cues th { height: 32px; padding: 0 var(--space-3); text-align: left; border-bottom: 1px solid var(--line); font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; color: var(--ink-muted); }
+.ui-cues td { height: var(--row-height); padding: 0 var(--space-3); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ui-cues td.ui-cues__num, .ui-cues td.ui-cues__tc { font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.ui-cues td.ui-cues__tc { color: var(--ink-muted); }
+.ui-cues .ui-cues__right { text-align: right; }
+.ui-cue { cursor: pointer; }
+.ui-cue:hover td { background: var(--surface-raised); }
+.ui-cue[aria-selected="true"] td { background: var(--accent-subtle); }
+.ui-cue[aria-selected="true"] td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+.ui-cues__thumb { display: block; width: 48px; height: 27px; border-radius: var(--radius-sm); background: var(--viewer); }
+
+/* ---------- Comment ---------- */
+.ui-comment { display: grid; grid-template-columns: 24px 1fr; gap: var(--space-1) var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.ui-comment[aria-current="true"] { background: var(--accent-subtle); }
+.ui-comment__head { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.ui-comment__author { font-size: 14px; font-weight: 600; }
+.ui-comment__time { font-size: 13px; color: var(--ink-muted); }
+.ui-comment__body { grid-column: 2; margin: 0; font-size: 14px; line-height: 20px; }
+.ui-comment__foot { grid-column: 2; display: flex; align-items: center; gap: var(--space-2); }
+.ui-link { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; border-radius: var(--radius-sm); }
+.ui-chip-tc { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--ink); font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; border: 0; cursor: pointer; }
+
+/* ---------- Transport (atskaņotājs + taimlains) ---------- */
+.ui-viewer { aspect-ratio: 16 / 9; border-radius: var(--radius-lg); background: var(--viewer); overflow: hidden; }
+.ui-transport { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--surface); }
+.ui-scrub { position: relative; height: 24px; cursor: pointer; }
+.ui-scrub__track { position: absolute; left: 0; right: 0; top: 11px; height: 2px; border-radius: var(--radius-full); background: var(--line-strong); }
+.ui-scrub__done { position: absolute; left: 0; top: 11px; height: 2px; border-radius: var(--radius-full); background: var(--ink); }
+.ui-scrub__marker { position: absolute; top: 4px; width: 2px; height: 6px; margin-left: -1px; border-radius: 1px; background: var(--warning); }
+.ui-scrub__head { position: absolute; top: 4px; width: 2px; height: 16px; margin-left: -1px; background: var(--accent); }
+.ui-scrub__head::before { content: ""; position: absolute; left: -4px; top: -2px; width: 10px; height: 10px; border-radius: var(--radius-full); background: var(--accent); }
+.ui-transport__bar { display: flex; align-items: center; gap: var(--space-2); }
+.ui-transport__time { display: flex; align-items: baseline; gap: var(--space-1); margin-left: var(--space-2); white-space: nowrap; }
+.ui-cues td.ui-cues__num { width: 48px; }
+.ui-cues td.ui-cues__thumbcell { width: 48px; padding-right: 0; }

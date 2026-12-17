@@ -1,0 +1,21 @@
+#!/bin/bash
+# Cuerator palaidējs (0.8): dubultklikšķis palaiž rīku no izstrādes mapes — bez Termināļa.
+# Lietotnes mape — tā, kurā atrodas šis Cuerator.app (Cuerator-app). Dock saglabā saiti uz oriģinālu.
+# Atjauninājumi kā līdz šim: jauni faili mapē → aizver rīku (⌘Q) un atver vēlreiz.
+HERE="$(cd "$(dirname "$0")/../../.." 2>/dev/null && pwd)"
+APP=""
+for d in "$HERE"; do
+  if [ -f "$d/main.js" ] && [ -f "$d/package.json" ]; then APP="$d"; break; fi
+done
+say() { /usr/bin/osascript -e "display dialog \"$1\" with title \"Cuerator\" buttons {\"Labi\"} default button 1 with icon caution" >/dev/null 2>&1; }
+if [ -z "$APP" ]; then
+  say "Cuerator nav atrasts.\n\nCuerator.app jāatrodas mapē Cuerator-app (blakus main.js). Ja mape ir ārējā diskā — pievieno disku."
+  exit 1
+fi
+EL="$APP/node_modules/electron/dist/Electron.app"
+if [ ! -d "$EL" ]; then
+  say "Rīks vēl nav instalēts (nav node_modules).\n\nVienreiz Terminālī:\ncd \\\"$APP\\\"\nnpm install"
+  exit 1
+fi
+# Ja rīks jau atvērts — tikai pārslēdzas uz to (otru kopiju neatver)
+exec /usr/bin/open -a "$EL" --args "$APP"

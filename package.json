@@ -1,0 +1,64 @@
+{
+  "name": "cuerator",
+  "productName": "Cuerator",
+  "version": "0.9.5",
+  "description": "Skatuves video sagatavošana un pārskatīšana — prototips (Ievade + Setlist)",
+  "author": "-8",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/core.test.js",
+    "dist": "bash scripts/dist.sh"
+  },
+  "dependencies": {
+    "@ffprobe-installer/ffprobe": "^2.1.2",
+    "@fontsource/inter": "^5.0.0",
+    "@fontsource/poppins": "^5.0.0",
+    "ffmpeg-static": "^5.2.0"
+  },
+  "devDependencies": {
+    "electron": ">=37.0.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "lv.minus8.cuerator",
+    "productName": "Cuerator",
+    "copyright": "© -8 · www.minus8.lv",
+    "asar": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "launcher"
+    },
+    "files": [
+      "**/*",
+      "!dist{,/**}",
+      "!test{,/**}",
+      "!launcher{,/**}",
+      "!Cuerator.app{,/**}",
+      "!scripts{,/**}",
+      "!README.md",
+      "!node_modules/@ffprobe-installer/linux-*{,/**}",
+      "!node_modules/@ffprobe-installer/win32-*{,/**}",
+      "!node_modules/@ffprobe-installer/darwin-x64{,/**}"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "Cuerator.icns",
+      "category": "public.app-category.video",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "Cuerator ${version}"
+    }
+  }
+}
