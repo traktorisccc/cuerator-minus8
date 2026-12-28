@@ -3,6 +3,7 @@
 // (numurēti) — SERVERIEM paliek tikai vēl nenodotie renderi. Darba faili (AE, audio, build/stage) netiek aiztikti.
 import { h, icon, badge, btn, fmtSize } from '../dom.js';
 import { state, call, render, rescan, toast, flushSave, navigate } from '../app.js';
+import { isMulti, screenList, roleKey } from '../screens.js';
 
 const api = window.cuerator;
 let progress = null;
@@ -15,7 +16,7 @@ async function loadPlan() {
   try {
     await flushSave();
     ui.plan = await call('delivery:plan', state.root, state.data);
-    ui.sel = Object.fromEntries(ui.plan.rows.map((r) => [r.cue, r.select]));
+    ui.sel = Object.fromEntries(ui.plan.rows.map((r) => [r.key, r.select]));
   } catch (e) { toast(e.message, 'danger'); }
   ui.loading = false;
   render();
@@ -23,7 +24,7 @@ async function loadPlan() {
 
 async function doCreate(method) {
   const ui = state.ui.dl;
-  const ids = ui.plan.rows.filter((r) => ui.sel[r.cue] && r.file).map((r) => r.cue);
+  const ids = ui.plan.rows.filter((r) => ui.sel[r.key] && r.file).map((r) => r.key);
   if (!ids.length) return;
   ui.busy = true;
   progress = null;
@@ -131,13 +132,16 @@ function techLine(t) {
     t.audio ? h('span', { class: 'tech' }, t.audio) : null);
 }
 
+/** "Saule" vai "Saule · MAIN". */
+const ttl = (r) => `${r.title}${r.screenName ? ` · ${r.screenName}` : ''}`;
+
 function deliverBlock(ui) {
   const pl = ui.plan;
   const head = h('div', { class: 'row-gap' },
     h('h2', { class: 'title', style: { flex: 1 } }, 'Nodot operatoram'),
     btn('Pārbaudīt vēlreiz', loadPlan, { iconName: 'refresh', disabled: ui.loading || ui.busy, title: 'Nolasīt server failus un pārbaudīt no jauna' }));
   if (!pl) return h('section', { class: 'panel stack-4' }, head, h('p', { class: 'ui-muted' }, ui.loading ? 'Pārbauda server failus (kodeks, izmērs, fps, alfa, ilgums)…' : 'Nolasa…'));
-  const chosen = pl.rows.filter((r) => ui.sel[r.cue] && r.file);
+  const chosen = pl.rows.filter((r) => ui.sel[r.key] && r.file);
   const bytes = chosen.reduce((n, r) => n + (r.file.size || 0), 0);
   const warnN = chosen.reduce((n, r) => n + r.checks.filter((c) => c.level !== 'info').length, 0);
   const again = chosen.filter((r) => r.file.delivered).length;
@@ -147,16 +151,16 @@ function deliverBlock(ui) {
     h('p', { class: 'ui-muted small', style: { margin: 0 } }, 'Pēc noklusējuma atzīmēti numuri, kuru server fails (★ vai jaunākais) vēl nav pie operatora vai kuriem mainījies numurs. Oranžs — nesakrīt ar projektu (iekavās — gaidītais).'),
     h('div', { class: 'list' },
       h('div', { class: 'dl-row grid-head', style: { gridTemplateColumns: cols } },
-        h('input', { type: 'checkbox', 'aria-label': 'Atzīmēt visus', checked: all.length && all.every((r) => ui.sel[r.cue]), onChange: (e) => { all.forEach((r) => { ui.sel[r.cue] = e.target.checked; }); render(); } }),
+        h('input', { type: 'checkbox', 'aria-label': 'Atzīmēt visus', checked: all.length && all.every((r) => ui.sel[r.key]), onChange: (e) => { all.forEach((r) => { ui.sel[r.key] = e.target.checked; }); render(); } }),
         ['Nr.', 'Numurs', 'Nodotais fails un tehniskie dati', 'Serverī tagad', 'Pārbaude'].map((x) => h('span', { class: 'ui-overline' }, x))),
       pl.rows.map((r) => {
         const [cl, ct] = r.change ? CHANGE[r.change] : [null, null];
         const probs = r.checks.filter((c) => c.level !== 'info');
         const infos = r.checks.filter((c) => c.level === 'info' && c.kind !== 'codec'); // kodeks redzams tehniskajā rindā
-        return h('div', { class: `dl-row ${ui.sel[r.cue] ? '' : 'is-off'}`, style: { gridTemplateColumns: cols } },
-          h('input', { type: 'checkbox', checked: !!ui.sel[r.cue], disabled: !r.file, 'aria-label': `Nodot ${r.title}`, onChange: (e) => { ui.sel[r.cue] = e.target.checked; render(); } }),
+        return h('div', { class: `dl-row ${ui.sel[r.key] ? '' : 'is-off'}`, style: { gridTemplateColumns: cols } },
+          h('input', { type: 'checkbox', checked: !!ui.sel[r.key], disabled: !r.file, 'aria-label': `Nodot ${ttl(r)}`, onChange: (e) => { ui.sel[r.key] = e.target.checked; render(); } }),
           h('span', { class: 'ui-tc' }, r.nr),
-          h('button', { class: 'ui-link ellipsis', type: 'button', style: { textAlign: 'left', color: 'var(--ink)' }, title: 'Atvērt numuru', onClick: () => navigate('cue', { cueId: r.cue }) }, r.title),
+          h('button', { class: 'ui-link ellipsis', type: 'button', style: { textAlign: 'left', color: 'var(--ink)' }, title: 'Atvērt numuru', onClick: () => navigate('cue', { cueId: r.cue }) }, ttl(r)),
           h('span', { class: 'stack-1', style: { minWidth: 0 } },
             r.name ? h('span', { class: 'ui-tc ellipsis', title: `← ${r.file.rel}` }, r.name) : h('span', { class: 'ui-muted' }, '—'),
             r.file ? h('span', { class: 'ui-muted small ellipsis', title: r.file.rel }, `${r.file.final ? '★ ' : ''}${r.file.name}${r.file.delivered ? ` · jau mapē ${r.file.delivered}` : ''}`) : null,
@@ -170,7 +174,7 @@ function deliverBlock(ui) {
                 : badge('Kārtībā', 'success'),
             infos.map((c) => h('span', { class: 'ui-muted small' }, c.text))));
       })),
-    pl.removed.length ? h('div', { class: 'notice' }, badge('Izņemti no setlist', 'warning'),
+    pl.removed.length ? h('div', { class: 'notice' }, badge('Vairs nav projektā', 'warning'),
       h('span', null, `Serverī vēl ir: ${pl.removed.map((r) => `${r.prev.number} ${r.title}`).join(', ')} — izmainas.txt to pieminēs.`)) : null,
     h('div', { class: 'row-gap' },
       h('input', { class: 'ui-input', style: { flex: '1 1 260px' }, placeholder: 'Piezīme operatoram (neobligāti)', value: ui.note || '', 'aria-label': 'Piezīme operatoram', onInput: (e) => { ui.note = e.target.value; } }),
@@ -237,10 +241,10 @@ function nowBlock() {
       }, { iconName: 'upload', title: 'Operatoram salīdzināšanai: kurš fails pašlaik ir serverī' })),
     Object.keys(now).length ? h('div', { class: 'list' },
       h('div', { class: 'dl-row grid-head', style: { gridTemplateColumns: cols } }, ['Nr.', 'Numurs', 'Serverī', 'Nodots', 'Stāvoklis'].map((x) => h('span', { class: 'ui-overline' }, x))),
-      order.map((id, i) => {
-        const n = now[id];
+      order.flatMap((id, i) => screenList().map((scr) => ({ id, i, scr }))).map(({ id, i, scr }) => {
+        const n = now[scr.index ? `${id}@${scr.id}` : id];
         const s = state.scan && state.scan.cues[id];
-        const act = s && s.active.server;
+        const act = s && s.active[roleKey('server', scr)];
         const nr = String(i + 1).padStart(3, '0');
         let st;
         if (!n) st = act ? badge('Nav nodots', 'danger') : h('span', { class: 'ui-muted small' }, 'nav server faila');
@@ -249,7 +253,7 @@ function nowBlock() {
         else st = badge('Aktuāls', 'success');
         return h('div', { class: 'dl-row', style: { gridTemplateColumns: cols } },
           h('span', { class: 'ui-tc' }, n ? n.number : nr),
-          h('span', { class: 'ellipsis' }, d.cues[id].title),
+          h('span', { class: 'ellipsis' }, `${d.cues[id].title}${isMulti() ? ` · ${scr.name}` : ''}`),
           h('span', { class: 'ui-tc ellipsis small', title: n ? `← ${n.source}` : '' }, n ? n.file : '—'),
           h('span', { class: 'ui-muted small' }, n ? `${fmtD(n.deliveredAt)}${n.method === 'manual' ? ' (ar roku)' : ''}` : ''),
           st);

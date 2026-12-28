@@ -1,21 +1,18 @@
 // Veselības pārbaude un ilgumu salīdzināšana — viss tiek izrēķināts no skenēšanas, nekas netiek glabāts.
 import { fmtDur, h, badge, btn } from './dom.js';
+import { roleKeys, roleLabel, screenList, serverSize, roleKey, isMulti, screenSet, setText } from './screens.js';
 
-export const ROLE_LABEL = {
-  'audio-master': 'Audio master', 'audio-minus': 'Minus', click: 'Click', 'audio-ref': 'Ref', audio: 'Audio',
-  build: 'Build', stage: 'Stage', server: 'Server',
-};
 export const DUR_ORDER = ['audio-master', 'audio-minus', 'click', 'build', 'stage', 'server'];
 
 /** Numura failu ilgumi + atšķirības pret vairākumu (> 1 kadrs). */
 export function durationCheck(cueScan, fps = 25) {
   if (!cueScan) return { items: [], mismatch: false, ref: null };
   const items = [];
-  for (const role of DUR_ORDER) {
+  for (const role of DUR_ORDER.flatMap(roleKeys)) {
     const f = cueScan.active[role];
     if (!f) continue;
     const d = f.meta && f.meta.duration;
-    items.push({ role, label: ROLE_LABEL[role], file: f, dur: d || null });
+    items.push({ role, label: roleLabel(role), file: f, dur: d || null });
   }
   const frames = (d) => Math.round(d * fps);
   const counts = new Map();
@@ -45,7 +42,7 @@ export function mismatchText(check) {
   const bad = check.items.filter((i) => i.bad);
   const good = check.items.filter((i) => i.dur && !i.bad);
   if (!bad.length) return '';
-  const names = (l) => l.map((i) => i.label.toLowerCase()).join(', ');
+  const names = (l) => l.map((i) => i.label.charAt(0).toLowerCase() + i.label.slice(1)).join(', ');
   return `${bad.map((i) => `${i.label} ${fmtDur(i.dur)}`).join(', ')} nesakrīt ar ${names(good) || 'pārējiem'} (${fmtDur(check.ref)}). Noskaidro, kurš ir pareizais, pirms nodod serverim.`;
 }
 
@@ -64,13 +61,26 @@ export function healthIssues(state) {
     const check = durationCheck(s, fps);
     if (check.mismatch) out.push({ label: c.title, text: `Ilgumi nesakrīt. ${mismatchText(check)}`, action: { label: 'Atvērt numura skatu', run: go(id) } });
     for (const rel of s.missingPinned) out.push({ label: c.title, text: `Trūkst faila: ${rel}. Varbūt tas pārsaukts vai pārvietots Finder.`, tone: 'danger', action: { label: 'Atvērt numura skatu', run: go(id) } });
-    const srv = s.active.server && s.active.server.meta;
-    const want = data.settings.serverMapping === 'compact' ? data.tech.serverOutput : data.tech.output;
-    if (srv && srv.width && want && want.width && (srv.width !== want.width || srv.height !== want.height)) {
-      out.push({ label: c.title, text: `Server fails ${srv.width}×${srv.height}, bet mapping ${want.width}×${want.height}.`, action: { label: 'Atvērt numura skatu', run: go(id) } });
+    const multi = isMulti(data);
+    for (const scr of screenList(data)) {
+      const srv = (s.active[roleKey('server', scr)] || {}).meta;
+      const who = multi ? `Server fails (${scr.name})` : 'Server fails';
+      const want = serverSize(scr);
+      if (srv && srv.width && want && want.width && (srv.width !== want.width || srv.height !== want.height)) {
+        out.push({ label: c.title, text: `${who} ${srv.width}×${srv.height}, bet mapping ${want.width}×${want.height}.`, action: { label: 'Atvērt numura skatu', run: go(id) } });
+      }
+      const srvFps = srv && srv.fps;
+      if (srvFps && fps && Math.abs(srvFps - fps) > 0.01) out.push({ label: c.title, text: `${who} ${srvFps} fps, projektā ${fps} fps.` });
+      // preview ir samazināts (1920 px) — salīdzina proporcijas: citas proporcijas = renderēts cits ekrāns
+      const b = multi && (s.active[roleKey('build', scr)] || {}).meta;
+      if (b && b.width && b.height && scr.output.width && scr.output.height && Math.abs((b.width / b.height) / (scr.output.width / scr.output.height) - 1) > 0.02) {
+        out.push({ label: c.title, text: `Build ${scr.name} ir ${b.width}×${b.height}, bet ekrāns ${scr.output.width}×${scr.output.height} — citas proporcijas.`, action: { label: 'Atvērt numura skatu', run: go(id) } });
+      }
     }
-    const srvFps = srv && srv.fps;
-    if (srvFps && fps && Math.abs(srvFps - fps) > 0.01) out.push({ label: c.title, text: `Server fails ${srvFps} fps, projektā ${fps} fps.` });
+    if (multi) for (const role of ['build', 'server']) {
+      const txt = setText(screenSet(s, role));
+      if (txt) out.push({ label: c.title, text: `${role === 'build' ? 'Build' : 'Server'} ekrānu komplekts nesakrīt: ${txt}.`, action: { label: 'Atvērt numura skatu', run: go(id) } });
+    }
   }
   if (scan.unattached.length) out.push({ label: 'Nepiesaistīti', text: `${scan.unattached.length} renderu nav piesaistīti numuram (nosaukumā nav īsā nosaukuma).`, action: { label: 'Parādīt', run: () => { document.getElementById('nepiesaistiti')?.scrollIntoView({ behavior: 'smooth' }); } } });
   if (scan.missingFolders && scan.missingFolders.length) {

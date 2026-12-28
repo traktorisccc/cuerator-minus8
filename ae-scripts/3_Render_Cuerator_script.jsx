@@ -1,10 +1,14 @@
-// Cuerator 3 — renderēt jaunu versiju (2026-12-01, v6: versija ņem vērā arī nodotos failus NODOTS mapēs; Render Queue)
+// Cuerator 3 — renderēt jaunu versiju (2026-12-28, v7: vairāki ekrāni ar kopīgu versiju; v6: versija ņem vērā arī nodotos failus)
 // Palaiž KATRU REIZI, kad gribi renderēt: Project panelī iezīmē VIENU vai vairākas kompozīcijas (…_build / …_stage / …_server)
 // (ja nekas nav iezīmēts — ņem atvērto kompozīciju)
 // un palaid skriptu. Tas Render Queue pievieno ierakstus ar pareizu mapi, nākamo versijas numuru un iestatījumiem.
 // Pēc tam vienkārši spied Render.  Ērtībai var piešķirt savu taustiņu kombināciju (sk. piezīmi lejā).
 // Faili bez kārtas numura: Saule_build_v3.mp4. Vecās kompozīcijas ar numuru (010_Saule_build) arī der —
 // numurs failā netiek likts, un versiju secība turpinās no vecajiem failiem (010_Saule_build_v7 → Saule_build_v8).
+// Vairāki ekrāni (Cuerator → Ekrāni): visi numura ekrāni vienā reizē saņem VIENU versiju. Ekrānam bez atsevišķa render mapping
+// kompozīcija ir viena (Saule_MAIN) → skripts jautā: preview (RENDER/BUILD), servera fails (RENDER/SERVERIEM) vai abi.
+// Vienam numuram versijas numurs preview un serverim ir kopīgs: Saule_MAIN_v4.mp4 un Saule_MAIN_v4.mov vienmēr ir tas pats saturs.
+// Ja iezīmēti ne visi ekrāni — jautā, vai pievienot pārējos.
 (function () {
     // ---- IESTATĪJUMI ----
     var MAPES = { build: "RENDER/BUILD", stage: "RENDER/STAGE", server: "RENDER/SERVERIEM" };
@@ -112,15 +116,205 @@
         return null;
     }
 
+
+    // ---- EKRĀNI (0.9.7, v7; tie paši likumi kā rīkā core/screens.js) ----
+    // Vairāki ekrāni: ekrānam bez atsevišķa render mapping — <īsais>_<ekrāns>; ar atsevišķu — <īsais>_build_<ekrāns> un <īsais>_server_<ekrāns>.
+    // Vecās kompozīcijas bez ekrāna nosaukuma (<īsais>_build, <īsais>_server) pieder pirmajam ekrānam. Stage — viena: <īsais>_stage.
+    function norm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); }
+    function readScreens(D) {
+        var T = (D && D.tech) || {}, raw = T.displays || [], out = [];
+        for (var i = 0; i < raw.length; i++) {
+            var s = raw[i]; if (!s || !s.fileName) continue;
+            var o = (i === 0 ? T.output : s.output) || {}, so = (i === 0 ? T.serverOutput : s.serverOutput) || {};
+            var sm = i === 0 ? (D.settings && D.settings.serverMapping) : s.serverMapping;
+            out.push({ id: s.id, name: s.name || s.fileName, file: s.fileName, names: [s.fileName].concat(s.oldFileNames || []), first: i === 0,
+                compact: sm === "compact", w: o.width || 0, h: o.height || 0, sw: so.width || 0, sh: so.height || 0 });
+        }
+        return out;
+    }
+
+    // <īsais> + (loma) + (ekrāns) + (alpha / variants): "Saule_build_MAIN_V2" → Saule · build · MAIN · variants V2
+    function readTail(rest, scr) {
+        var r = rest, role = null, alpha = false, screen = null, all = [], i, j;
+        function eat(w) {
+            if (r === w) { r = ""; return true; }
+            if (r.indexOf(w + "_") === 0) { r = r.substr(w.length + 1); return true; }
+            return false;
+        }
+        for (i = 0; i < scr.length; i++) for (j = 0; j < scr[i].names.length; j++) all.push({ s: scr[i], n: norm(scr[i].names[j]) });
+        all.sort(function (a, b) { return b.n.length - a.n.length; });
+        function eatScreen() { for (var k = 0; k < all.length; k++) if (all[k].n && eat(all[k].n)) return all[k].s; return null; }
+        screen = eatScreen();
+        if (!screen) {
+            var roles = ["build", "stage", "server"];
+            for (i = 0; i < roles.length; i++) if (eat(roles[i])) { role = roles[i]; break; }
+            if (role) { alpha = eat("alpha"); screen = eatScreen(); }
+        }
+        var toks = r ? r.split("_") : [], v = [];
+        for (i = 0; i < toks.length; i++) { if (toks[i] === "alpha") alpha = true; else if (toks[i]) v.push(toks[i]); }
+        return { role: role, alpha: alpha, screen: screen, variant: v.join("_") };
+    }
+    function splitName(name, cues, scr) {
+        var key = norm(name), keys = [key, key.replace(/^\d{1,4}_/, "")], best = null;
+        for (var a = 0; a < keys.length && !best; a++)
+            for (var i = 0; i < cues.length; i++) {
+                var sk = norm(cues[i].isais);
+                if (!sk || keys[a].indexOf(sk + "_") !== 0) continue;
+                var t = readTail(keys[a].substr(sk.length + 1), scr);
+                if (!t.role && !t.screen) continue;
+                if (!best || sk.length > best.len) { best = t; best.cue = cues[i]; best.len = sk.length; }
+            }
+        return best;
+    }
+    // Numura kompozīcija lomai un ekrānam (bez variantiem). Der arī vecie nosaukumi un kārtas numurs priekšā (010_).
+    function screenComp(base, role, S) {
+        var want = [], i, j;
+        for (i = 0; i < S.names.length; i++) want.push(norm(base + "_" + role + "_" + S.names[i]));
+        if (S.first) want.push(norm(base + "_" + role));
+        if (role === "build" || !S.compact) for (i = 0; i < S.names.length; i++) want.push(norm(base + "_" + S.names[i]));
+        if (role === "server" && !S.compact) { for (i = 0; i < S.names.length; i++) want.push(norm(base + "_build_" + S.names[i])); if (S.first) want.push(norm(base + "_build")); }
+        for (j = 0; j < want.length; j++)
+            for (i = 1; i <= proj.numItems; i++) {
+                var it = proj.item(i);
+                if (it instanceof CompItem && (norm(it.name) === want[j] || norm(it.name).replace(/^\d{3}_/, "") === want[j])) return it;
+            }
+        return null;
+    }
+
+    function readText(f) { f.encoding = "UTF-8"; if (!f.open("r")) return null; var t = f.read(); f.close(); return t; }
+    function parseJson(t) { if (typeof JSON !== "undefined" && JSON.parse) return JSON.parse(t); return eval("(" + t + ")"); }
+    var EKR = [], CUES = [];
+    var pf = new File(root.fsName + "/PROJEKTI/Cuerator/project.json");
+    if (pf.exists) {
+        try {
+            var D = parseJson(readText(pf)); EKR = readScreens(D);
+            for (var cid in D.cues) if (D.cues.hasOwnProperty(cid) && D.cues[cid].shortName) CUES.push({ id: cid, isais: D.cues[cid].shortName });
+        } catch (eP) { alert("Nevar nolasīt PROJEKTI/Cuerator/project.json:\n" + eP.message + "\nNekas nav pievienots."); return; }
+    }
+    var MULTI = EKR.length > 1;
+
+    // Lielākā esošā versija šim numuram mapēs dirs (faili, nodotie faili, Render Queue) — neatkarīgi no ekrāna
+    function maxVersion(dirs, cue) {
+        var max = 0;
+        function see(name) {
+            var m = String(name).replace(/\.[^.]+$/, "").match(/^(.*)_v(\d+)$/i);
+            if (!m) return;
+            var P = splitName(m[1], CUES, EKR);
+            if (P && P.cue.id === cue.id && P.role !== "stage" && +m[2] > max) max = +m[2];
+        }
+        for (var d = 0; d < dirs.length; d++) {
+            if (dirs[d].exists) {
+                var fs = dirs[d].getFiles(); for (var i = 0; i < fs.length; i++) see(decodeURI(fs[i].name));
+                var dn = deliveredNames(dirs[d]); for (i = 0; i < dn.length; i++) see(dn[i]);
+            }
+            var rq = proj.renderQueue.items;
+            for (var q = 1; q <= rq.length; q++) {
+                try {
+                    for (var o = 1; o <= rq[q].numOutputModules; o++) {
+                        var fl = rq[q].outputModule(o).file;
+                        if (fl && fl.parent.fsName === dirs[d].fsName) see(decodeURI(fl.name));
+                    }
+                } catch (eQ) {}
+            }
+        }
+        return max;
+    }
+    // Viens logs: kas jārenderē un vai pievienot pārējos ekrānus. Atgriež null, ja atcelts.
+    function askRender(needRole, others) {
+        var w = new Window("dialog", "Cuerator — renderēt"), a = null, b = null, c = null;
+        w.orientation = "column"; w.alignChildren = ["left", "top"];
+        if (needRole) {
+            w.add("statictext", undefined, "Ko renderēt?");
+            a = w.add("checkbox", undefined, "Preview (H.264, RENDER/BUILD)"); a.value = true;
+            b = w.add("checkbox", undefined, "Servera fails (" + SERVER_VEIDNE + ", RENDER/SERVERIEM)"); b.value = false;
+        }
+        if (others.length) {
+            w.add("statictext", undefined, "Nav iezīmēti visi ekrāni.");
+            c = w.add("checkbox", undefined, "Pievienot arī: " + others.join(", ")); c.value = true;
+        }
+        var g = w.add("group");
+        g.add("button", undefined, "Pievienot Render Queue", { name: "ok" });
+        g.add("button", undefined, "Atcelt", { name: "cancel" });
+        if (w.show() !== 1) return null;
+        return { build: a ? a.value : false, server: b ? b.value : false, all: c ? c.value : false };
+    }
+
+    // JOBS: { comp, r (loma), alpha, variant, outBase, v }
+    var JOBS = [], log = [];
+    if (!EKR.length) {
+        // Viens ekrāns bez nosaukuma — kā līdz v6 (versiju nosaka, pievienojot Render Queue)
+        for (var c0 = 0; c0 < comps.length; c0++) {
+            var P0 = parse(comps[c0].name);
+            if (!P0) { log.push(comps[c0].name + ": nav loma (_build/_stage/_server) — izlaists"); continue; }
+            JOBS.push({ comp: comps[c0], r: P0.role, alpha: P0.alpha, variant: P0.variant, outBase: P0.base, v: 0 });
+        }
+    } else {
+        var pick2 = [], needRole = false;
+        for (var c1 = 0; c1 < comps.length; c1++) {
+            var Q = splitName(comps[c1].name, CUES, EKR);
+            if (!Q) { log.push(comps[c1].name + ": nav numura, lomas vai ekrāna nosaukuma — izlaists"); continue; }
+            if (!Q.screen) Q.screen = EKR[0];
+            Q.comp = comps[c1];
+            if (!Q.role) { if (Q.screen.compact) Q.role = "build"; else { Q.ask = true; needRole = true; } }
+            pick2.push(Q);
+        }
+        var has = function (list, cue, role, S) {
+            for (var i = 0; i < list.length; i++) if (list[i].cue.id === cue.id && list[i].screen.id === S.id && list[i].role !== "stage" && (list[i].ask || !role || list[i].role === role)) return true;
+            return false;
+        };
+        var others = [], seen = {};
+        if (MULTI) for (var p1 = 0; p1 < pick2.length; p1++) {
+            if (pick2[p1].role === "stage") continue;
+            for (var s1 = 0; s1 < EKR.length; s1++)
+                if (!has(pick2, pick2[p1].cue, pick2[p1].role, EKR[s1]) && !seen[EKR[s1].id]) { seen[EKR[s1].id] = true; others.push(EKR[s1].name); }
+        }
+        var A = { build: true, server: false, all: false };
+        if (needRole || others.length) {
+            A = askRender(needRole, others);
+            if (!A) return;
+            if (needRole && !A.build && !A.server) { alert("Nekas nav atzīmēts — nekas nav pievienots."); return; }
+        }
+        var full = [];
+        for (var p2 = 0; p2 < pick2.length; p2++) {
+            var X = pick2[p2], rr = X.ask ? [] : [X.role];
+            if (X.ask) { if (A.build) rr.push("build"); if (A.server) rr.push("server"); }
+            for (var r2 = 0; r2 < rr.length; r2++) full.push({ comp: X.comp, cue: X.cue, screen: X.screen, role: rr[r2], alpha: X.alpha, variant: X.variant });
+        }
+        if (A.all) {
+            var base0 = full.length;
+            for (var f1 = 0; f1 < base0; f1++) {
+                if (full[f1].role === "stage") continue;
+                for (var s2 = 0; s2 < EKR.length; s2++) {
+                    if (has(full, full[f1].cue, full[f1].role, EKR[s2])) continue;
+                    var oc = screenComp(full[f1].cue.isais, full[f1].role, EKR[s2]);
+                    if (oc) full.push({ comp: oc, cue: full[f1].cue, screen: EKR[s2], role: full[f1].role, alpha: full[f1].alpha, variant: "" });
+                    else if (!seen[full[f1].cue.id + EKR[s2].id]) { seen[full[f1].cue.id + EKR[s2].id] = true; log.push("⚠ " + full[f1].cue.isais + ": ekrānam " + EKR[s2].name + " nav kompozīcijas (palaid 2. skriptu)"); }
+                }
+            }
+        }
+        // Versijas: nākamā numuram (kopīga visiem ekrāniem; vairākiem ekrāniem — arī preview un serverim). Varianti — katrs nākamais numurs.
+        var next = {}, round = {};
+        for (var f2 = 0; f2 < full.length; f2++) {
+            var J = full[f2], out;
+            if (J.role === "stage") { JOBS.push({ comp: J.comp, r: "stage", alpha: J.alpha, variant: J.variant, outBase: J.cue.isais + "_stage", v: 0 }); continue; }
+            var vk = J.cue.id + (MULTI ? "" : "|" + J.role);
+            if (!next[vk]) {
+                var ds = MULTI ? [new Folder(root.fsName + "/" + MAPES.build), new Folder(root.fsName + "/" + MAPES.server)] : [new Folder(root.fsName + "/" + MAPES[J.role])];
+                next[vk] = maxVersion(ds, J.cue) + 1;
+            }
+            var rk = J.cue.id + "|" + J.role + "|" + J.screen.id;
+            round[rk] = (round[rk] || 0) + 1;
+            out = !MULTI ? J.cue.isais + "_" + J.role : J.cue.isais + "_" + (J.screen.compact ? J.role + "_" : "") + J.screen.file;
+            JOBS.push({ comp: J.comp, r: J.role, alpha: J.alpha, variant: J.variant, outBase: out, v: next[vk] + round[rk] - 1 });
+        }
+    }
+
     app.beginUndoGroup("Cuerator renderēt versiju");
-    var log = [];
-    for (var c = 0; c < comps.length; c++) {
-        var comp = comps[c], P = parse(comp.name);
-        if (!P) { log.push(comp.name + ": nav loma (_build/_stage/_server) — izlaists"); continue; }
-        var r = P.role;
+    for (var c = 0; c < JOBS.length; c++) {
+        var P = JOBS[c], comp = P.comp, r = P.r;
         var dir = new Folder(root.fsName + "/" + MAPES[r]);
         if (!dir.exists) dir.create();
-        var v = nextVersion(dir, P.base);
+        var v = P.v || nextVersion(dir, P.outBase);
 
         var it = proj.renderQueue.items.add(comp);
         var om = it.outputModule(1);
@@ -151,7 +345,7 @@
 
         // faila vārds pēdējais (veidne var nomainīt paplašinājumu)
         var ext = (om.file && om.file.name.match(/\.[^.]+$/)) ? om.file.name.match(/\.[^.]+$/)[0] : ".mov";
-        var outName = P.base + (P.alpha && r === "server" ? "_" + ALFA_VARDS : "") + "_v" + v;
+        var outName = P.outBase + (P.alpha && r === "server" ? "_" + ALFA_VARDS : "") + "_v" + v;
         om.file = new File(dir.fsName + "/" + outName + ext);
         log.push(outName + (P.variant ? "  ← variants \"" + P.variant + "\"" : "") + " → " + MAPES[r] + (note.length ? "  (" + note.join(", ") + ")" : ""));
         // žurnāls rīkam: kura kompozīcija (variants) deva kuru versiju

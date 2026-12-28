@@ -70,7 +70,9 @@ function defaults({ title = 'Jauns projekts', type = 'koncerts' } = {}) {
       previewCodec: 'H.264',
       mediaServer: '',
       sync: '',
-      screens: [],
+      screens: [], // līdz 0.9.6: tikai informācija; tagad — vecais saraksts, ko var "Pārvērst par ekrāniem"
+      displays: [], // 0.9.7: ekrāni (core/screens.js); tukšs — viens ekrāns
+      displaysRemoved: [],
       contacts: [{ role: 'Mediju servera operators', name: '', phone: '' }],
     },
     settings: {
@@ -135,6 +137,8 @@ function normalize(data) {
   out.tech = { ...d.tech, ...(data.tech || {}) };
   out.tech.output = { ...d.tech.output, ...((data.tech || {}).output || {}) };
   out.tech.serverOutput = { ...d.tech.serverOutput, ...((data.tech || {}).serverOutput || {}) };
+  out.tech.screens = Array.isArray(out.tech.screens) ? out.tech.screens.filter((s) => s && typeof s === 'object') : [];
+  Object.assign(out.tech, require('./screens').normalizeDisplays(out.tech));
   out.settings = { ...d.settings, ...(data.settings || {}) };
   out.settings.folders = { ...DEFAULT_FOLDERS, ...((data.settings || {}).folders || {}) };
   out.settings.cueDefaults = { ...d.settings.cueDefaults, ...((data.settings || {}).cueDefaults || {}) };

@@ -1,4 +1,5 @@
 // Setlist — galvenais skats: pasākuma bloks, skatuves karuselis, numuru saraksts ar izvēršamām rindām.
+import { isMulti, screenList } from '../screens.js';
 import { h, icon, badge, btn, folderBtn, fmtDur, fmtDay, fmtSize } from '../dom.js';
 import { state, call, saveSoon, flushSave, render, rescan, navigate, toast, isClient, isWeb, clientStatus } from '../app.js';
 import { cueContent, cueNumbers, outputAR, STATUS, dropFiles, hideFile, hiddenList } from './cue.js';
@@ -63,7 +64,7 @@ function eventBlock(d) {
       h('dl', { class: 'dl', style: { flex: '1 1 360px' } },
         h('dt', { class: 'ui-overline' }, p.type === 'koncerts' ? 'Koncerts' : 'Pirmizrāde'), h('dd', { class: 'ui-tc' }, p.event.date ? `${fmtDay(p.event.date)} ${p.event.time || ''}` : '—'),
         h('dt', { class: 'ui-overline' }, 'Mēģinājumi'), h('dd', { class: 'ui-tc' }, rehText),
-        h('dt', { class: 'ui-overline' }, 'Izvade'), h('dd', { class: 'ui-tc' }, t.output.width ? `${t.output.width}×${t.output.height} · ${t.fps} fps · ${srv}` : `${t.fps} fps`),
+        h('dt', { class: 'ui-overline' }, 'Izvade'), h('dd', { class: 'ui-tc' }, isMulti() ? `${screenList().length} ekrāni · ${t.fps} fps` : t.output.width ? `${t.output.width}×${t.output.height} · ${t.fps} fps · ${srv}` : `${t.fps} fps`),
         h('dt', { class: 'ui-overline' }, 'Kodeks'), h('dd', null, t.masterCodec ? `${t.masterCodec} server · H.264 build un stage` : '—'),
         h('dt', { class: 'ui-overline' }, 'Mediju serveris'), h('dd', null, t.mediaServer || '—'),
         h('dt', { class: 'ui-overline' }, 'Sinhronizācija'), h('dd', null, t.sync || '—'),
@@ -91,7 +92,8 @@ function notesBlock(p) {
     long ? h('button', { class: 'ui-link small', type: 'button', onClick: () => { ui.all = !ui.all; render(); } }, ui.all ? 'Rādīt mazāk' : 'Rādīt visu') : null);
 }
 
-const screensShown = (t) => (isClient() ? t.screens.filter((s) => s && s.width && s.height) : t.screens);
+// 0.9.7: vairāki ekrāni — no tech.displays; klienta lapā (pub.json) tie ir tech.screens; vecais saraksts — kā līdz šim, bez tukšajiem
+const screensShown = (t) => (isMulti() ? screenList().map((s) => ({ name: s.name, ...s.output })) : t.screens.filter((s) => s && (isClient() ? s.width && s.height : s.name || s.width)));
 
 function carousel() {
   const st = state.scan && state.scan.stage;

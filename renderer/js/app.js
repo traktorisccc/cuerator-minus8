@@ -194,8 +194,10 @@ function applyAeComps(scan) {
 }
 
 let scanning = false;
+let rescanAgain = false;
 export async function rescan({ quiet = true } = {}) {
-  if (!state.root || !state.data || state.needsBootstrap || scanning || isWeb()) return;
+  if (!state.root || !state.data || state.needsBootstrap || isWeb()) return;
+  if (scanning) { rescanAgain = true; return; } // 0.9.7: izmaiņa skenēšanas laikā nedrīkst palikt neredzēta
   scanning = true;
   try {
     const [scan, , deliv] = await Promise.all([
@@ -212,6 +214,7 @@ export async function rescan({ quiet = true } = {}) {
     toast(`Skenēšana neizdevās: ${err.message}`, 'danger');
   } finally {
     scanning = false;
+    if (rescanAgain) { rescanAgain = false; rescan(); }
   }
 }
 
@@ -569,7 +572,18 @@ document.addEventListener('paste', async (e) => {
   } catch (err) { toast(err.message, 'danger'); }
 });
 
+/** 0.9.7: nokopētā audio loma un versija (fails paliek ar oriģinālo nosaukumu) → project.json. Izsauc pirms rescan(). */
+export function applyPins(r) {
+  const pins = (r.done || []).map((x) => x.pin).filter(Boolean);
+  for (const p of pins) {
+    const c = state.data.cues[p.cue];
+    if (c) (c.pinnedFiles = c.pinnedFiles || {})[p.rel] = { role: p.role, version: p.version };
+  }
+  if (pins.length) saveSoon();
+}
+
 export function dropReport(r) {
+  applyPins(r);
   const parts = [];
   if (r.done.length) parts.push(`Pievienoti ${r.done.length}`);
   if (r.skipped && r.skipped.length) parts.push(`${r.skipped.length} jau bija projektā — izlaisti`);

@@ -1,4 +1,4 @@
-// Cuerator 2 — galvenais (SHOW) projekts (2026-12-02, v3: viens numurs no Cuerator pogas "Izveidot AE comps"; ae-comps.json rīkam)
+// Cuerator 2 — galvenais (SHOW) projekts (2026-12-28, v4: vairāki ekrāni; v3: viens numurs no Cuerator pogas; ae-comps.json rīkam)
 // Kad: kad MAPPING projekts gatavs. Tukšā AE projektā (File > New Project).
 // Ko dara: 1) atrod un importē PROJEKTI/AE/<projekts>_MAPPING.aep
 //          2) izveido _MATERIALI un _RENDER ar numuru kompozīcijām <īsais>_build / _stage / _server, izmēri no mapping
@@ -7,6 +7,9 @@
 //          4) saglabā kā PROJEKTI/AE/<projekts>_SHOW.aep
 // Jaunus numurus vēlāk: pievieno tos Cuerator, tad palaid šo pašu skriptu atvērtajā SHOW projektā —
 // esošo neaiztiek, pievieno tikai trūkstošo.
+// Vairāki ekrāni: katram numuram kompozīcija katram ekrānam (<īsais>_<ekrāns>; ar atsevišķu render mapping — _build_<ekrāns> un
+// _server_<ekrāns>), _stage — viena. Ekrānu pievienojot vēlāk, šis pats skripts pievieno trūkstošās kompozīcijas arī esošajiem
+// numuriem (pirms tam .aep kopija mapē _backup); esošo _stage neaiztiek — jauno ekrānu tajā ieliec ar roku.
 // Cuerator poga "Izveidot AE comps" iestata $.global.CUERATOR_CUE = <numura id> → tikai šis numurs (atvērtajā SHOW projektā).
 // Beigās ieraksta PROJEKTI/Cuerator/ae-comps.json — kuriem numuriem AE ir kompozīcijas (rīks pēc tā maina statusu "Nav AE").
 (function () {
@@ -35,11 +38,76 @@
         var o = ""; for (var i = 0; i < t.length; i++) { var ch = t.charAt(i); o += map[ch] || ch; }
         return o.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
     }
-    var NUMURI = [], avots = "";
+
+    // ---- EKRĀNI (0.9.7; tie paši likumi kā rīkā core/screens.js) ----
+    // Vairāki ekrāni: ekrānam bez atsevišķa render mapping — <īsais>_<ekrāns>; ar atsevišķu — <īsais>_build_<ekrāns> un <īsais>_server_<ekrāns>.
+    // Vecās kompozīcijas bez ekrāna nosaukuma (<īsais>_build, <īsais>_server) pieder pirmajam ekrānam. Stage — viena: <īsais>_stage.
+    function norm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); }
+    function readScreens(D) {
+        var T = (D && D.tech) || {}, raw = T.displays || [], out = [];
+        for (var i = 0; i < raw.length; i++) {
+            var s = raw[i]; if (!s || !s.fileName) continue;
+            var o = (i === 0 ? T.output : s.output) || {}, so = (i === 0 ? T.serverOutput : s.serverOutput) || {};
+            var sm = i === 0 ? (D.settings && D.settings.serverMapping) : s.serverMapping;
+            out.push({ id: s.id, name: s.name || s.fileName, file: s.fileName, names: [s.fileName].concat(s.oldFileNames || []), first: i === 0,
+                compact: sm === "compact", w: o.width || 0, h: o.height || 0, sw: so.width || 0, sh: so.height || 0 });
+        }
+        return out;
+    }
+
+    // <īsais> + (loma) + (ekrāns) + (alpha / variants): "Saule_build_MAIN_V2" → Saule · build · MAIN · variants V2
+    function readTail(rest, scr) {
+        var r = rest, role = null, alpha = false, screen = null, all = [], i, j;
+        function eat(w) {
+            if (r === w) { r = ""; return true; }
+            if (r.indexOf(w + "_") === 0) { r = r.substr(w.length + 1); return true; }
+            return false;
+        }
+        for (i = 0; i < scr.length; i++) for (j = 0; j < scr[i].names.length; j++) all.push({ s: scr[i], n: norm(scr[i].names[j]) });
+        all.sort(function (a, b) { return b.n.length - a.n.length; });
+        function eatScreen() { for (var k = 0; k < all.length; k++) if (all[k].n && eat(all[k].n)) return all[k].s; return null; }
+        screen = eatScreen();
+        if (!screen) {
+            var roles = ["build", "stage", "server"];
+            for (i = 0; i < roles.length; i++) if (eat(roles[i])) { role = roles[i]; break; }
+            if (role) { alpha = eat("alpha"); screen = eatScreen(); }
+        }
+        var toks = r ? r.split("_") : [], v = [];
+        for (i = 0; i < toks.length; i++) { if (toks[i] === "alpha") alpha = true; else if (toks[i]) v.push(toks[i]); }
+        return { role: role, alpha: alpha, screen: screen, variant: v.join("_") };
+    }
+    function splitName(name, cues, scr) {
+        var key = norm(name), keys = [key, key.replace(/^\d{1,4}_/, "")], best = null;
+        for (var a = 0; a < keys.length && !best; a++)
+            for (var i = 0; i < cues.length; i++) {
+                var sk = norm(cues[i].isais);
+                if (!sk || keys[a].indexOf(sk + "_") !== 0) continue;
+                var t = readTail(keys[a].substr(sk.length + 1), scr);
+                if (!t.role && !t.screen) continue;
+                if (!best || sk.length > best.len) { best = t; best.cue = cues[i]; best.len = sk.length; }
+            }
+        return best;
+    }
+    // Numura kompozīcija lomai un ekrānam (bez variantiem). Der arī vecie nosaukumi un kārtas numurs priekšā (010_).
+    function screenComp(base, role, S) {
+        var want = [], i, j;
+        for (i = 0; i < S.names.length; i++) want.push(norm(base + "_" + role + "_" + S.names[i]));
+        if (S.first) want.push(norm(base + "_" + role));
+        if (role === "build" || !S.compact) for (i = 0; i < S.names.length; i++) want.push(norm(base + "_" + S.names[i]));
+        if (role === "server" && !S.compact) { for (i = 0; i < S.names.length; i++) want.push(norm(base + "_build_" + S.names[i])); if (S.first) want.push(norm(base + "_build")); }
+        for (j = 0; j < want.length; j++)
+            for (i = 1; i <= proj.numItems; i++) {
+                var it = proj.item(i);
+                if (it instanceof CompItem && (norm(it.name) === want[j] || norm(it.name).replace(/^\d{3}_/, "") === want[j])) return it;
+            }
+        return null;
+    }
+    var NUMURI = [], avots = "", EKR = [];
     var pf = new File(root.fsName + "/PROJEKTI/Cuerator/project.json");
     if (pf.exists) {
         try {
             var D = parseJson(readText(pf)), sl = null;
+            EKR = readScreens(D);
             for (var si = 0; si < D.setlists.length; si++) if (D.setlists[si].id === D.activeSetlist) sl = D.setlists[si];
             if (!sl) sl = D.setlists[0];
             for (var oi = 0; oi < sl.order.length; oi++) {
@@ -83,12 +151,43 @@
         return false;
     }
 
-    app.beginUndoGroup("Cuerator 2 show projekts");
+    var MULTI = EKR.length > 1;
+    // Vai numuram ir visas ekrānu kompozīcijas? (vairāki ekrāni)
+    function missingFor(base) {
+        var miss = [];
+        for (var i = 0; i < EKR.length; i++) {
+            if (!screenComp(base, "build", EKR[i])) miss.push({ s: EKR[i], role: "build" });
+            if (EKR[i].compact && !screenComp(base, "server", EKR[i])) miss.push({ s: EKR[i], role: "server" });
+        }
+        return miss;
+    }
     var log = ["Numuri: " + avots];
+    // Esošam projektam pievieno kompozīcijas → vispirms saglabātā .aep kopija (pamatprincips 5)
+    if (MULTI && proj.file && proj.file.exists) {
+        var need = false;
+        for (var ni = 0; ni < NUMURI.length; ni++) if (missingFor(NUMURI[ni].isais).length) need = true;
+        if (need) {
+            var bd = new Folder(proj.file.parent.fsName + "/_backup"); if (!bd.exists) bd.create();
+            var dt = new Date(), p2 = function (n) { return (n < 10 ? "0" : "") + n; };
+            var bf = decodeURI(proj.file.name).replace(/\.aep$/i, "") + "_" + dt.getFullYear() + "-" + p2(dt.getMonth() + 1) + "-" + p2(dt.getDate()) + "_" + p2(dt.getHours()) + p2(dt.getMinutes()) + p2(dt.getSeconds()) + ".aep";
+            if (!proj.file.copy(bd.fsName + "/" + bf)) { alert("Cuerator 2: neizdevās izveidot .aep rezerves kopiju mapē _backup. Nekas nav mainīts."); return; }
+            log.push("Rezerves kopija: _backup/" + bf);
+        }
+    }
+
+    app.beginUndoGroup("Cuerator 2 show projekts");
 
     // 1) MAPPING
-    var mBuild = findItem("MAPPING_build", CompItem);
-    if (!mBuild) {
+    function mapComp(role, S) {
+        var c = null, i;
+        for (i = 0; i < S.names.length && !c; i++) c = findItem("MAPPING_" + role + "_" + S.names[i], CompItem);
+        if (!c && (role === "build" || !S.compact)) for (i = 0; i < S.names.length && !c; i++) c = findItem("MAPPING_" + S.names[i], CompItem);
+        if (!c && S.first) c = findItem("MAPPING_" + role, CompItem);
+        return c;
+    }
+    var haveMap = MULTI ? !!findItem("MAPPING_stage", CompItem) : false;
+    var mBuild = MULTI ? (haveMap ? mapComp("build", EKR[0]) : null) : findItem("MAPPING_build", CompItem);
+    if (!mBuild && !haveMap) {
         var mf = new File(root.fsName + "/PROJEKTI/AE/" + root.name + "_MAPPING.aep");
         if (!mf.exists) mf = File.openDialog("Neatradu " + mf.name + ". Izvēlies MAPPING .aep");
         if (!mf) { app.endUndoGroup(); return; }
@@ -98,8 +197,26 @@
         if (inner) { inner.parentFolder = proj.rootFolder; if (imported.numItems === 0) imported.remove(); }
         else imported.name = "_MAPPING";
         log.push("Importēts mapping: " + mf.name);
-        mBuild = findItem("MAPPING_build", CompItem);
+        mBuild = MULTI ? mapComp("build", EKR[0]) : findItem("MAPPING_build", CompItem);
     } else log.push("Mapping jau ir projektā");
+    if (MULTI) {
+        // Ekrāns pievienots pēc mapping izveides → tukša mapping kompozīcija ar izmēru no Cuerator
+        var fMap = findItem("_MAPPING", FolderItem);
+        for (var ek = 0; ek < EKR.length; ek++) {
+            var E = EKR[ek];
+            var newMap = function (role, w, h) {
+                var nm = "MAPPING_" + (E.compact ? role + "_" : "") + E.file;
+                var c = proj.items.addComp(nm, w || 1920, h || 1080, 1, 10, (mBuild || findItem("MAPPING_stage", CompItem) || { frameRate: 25 }).frameRate);
+                if (fMap) c.parentFolder = fMap;
+                log.push("Jauns mapping: " + nm + " " + c.width + "×" + c.height + (w && h ? "" : " — izmērs Cuerator nav ievadīts"));
+                return c;
+            };
+            E.mBuild = mapComp("build", E) || newMap("build", E.w, E.h);
+            E.mServer = E.compact ? (mapComp("server", E) || newMap("server", E.sw || E.w, E.sh || E.h)) : E.mBuild;
+            if (E.w && (E.mBuild.width !== E.w || E.mBuild.height !== E.h)) log.push("⚠ " + E.mBuild.name + " ir " + E.mBuild.width + "×" + E.mBuild.height + ", Cuerator " + E.w + "×" + E.h);
+        }
+        mBuild = EKR[0].mBuild;
+    }
     var mServer = findItem("MAPPING_server", CompItem) || mBuild;
     var mStage  = findItem("MAPPING_stage",  CompItem);
     if (!mBuild || !mStage) { app.endUndoGroup(); alert("Mapping projektā nav MAPPING_build / MAPPING_stage."); return; }
@@ -108,9 +225,42 @@
     var md = new Folder(root.fsName + "/SKATUVE/mapping"); if (!md.exists) md.create();
     var mapDir = md.fsName + "/";
     var maps = ONLY ? [] : [mBuild, mServer, mStage];
+    if (MULTI && !ONLY) { maps = [mStage]; for (var em = 0; em < EKR.length; em++) { maps.push(EKR[em].mBuild); if (EKR[em].compact) maps.push(EKR[em].mServer); } }
     for (var m = 0; m < maps.length; m++) {
         try { maps[m].saveFrameToPng(0, new File(mapDir + maps[m].name + ".png")); }
         catch (e) { log.push("PNG " + maps[m].name + " neizdevās"); }
+    }
+
+    // Vairāki ekrāni: trūkstošās kompozīcijas vienam numuram. mk(piedēklis, izmēru avots) — tā pati comp(), kas vienam ekrānam.
+    function addScreens(base, miss, mk, hadStage) {
+        var added = [], i, S;
+        for (i = 0; i < miss.length; i++) {
+            S = miss[i].s;
+            if (miss[i].role !== "build") continue;
+            var cb = mk(S.compact ? "build_" + S.file : S.file, S.mBuild);
+            var g = cb.layers.add(S.mBuild); g.guideLayer = true;
+            added.push(cb.name);
+        }
+        for (i = 0; i < miss.length; i++) {
+            S = miss[i].s;
+            if (miss[i].role !== "server") continue;
+            var cs = mk("server_" + S.file, S.mServer);
+            cs.layers.add(screenComp(base, "build", S));     // kompaktam mappingam: ekrānus pārliek šeit
+            added.push(cs.name);
+        }
+        if (hadStage) { log.push(base + " — pievienots: " + added.join(", ") + ". " + base + "_stage neaiztikts: jauno ekrānu ieliec tajā ar roku."); return; }
+        // viena stage kompozīcija ar visiem ekrāniem blakus — tos ar corner pin uzliek uz skatuves virsmām
+        var st = mk("stage", mStage), builds = [], total = 0, maxH = 0;
+        for (i = 0; i < EKR.length; i++) { var c = screenComp(base, "build", EKR[i]); builds.push(c); total += c.width; if (c.height > maxH) maxH = c.height; }
+        var k = Math.min(st.width / total, st.height / maxH), x = (st.width - total * k) / 2;
+        for (i = 0; i < builds.length; i++) {
+            var l = st.layers.add(builds[i]);
+            l.property("Scale").setValue([k * 100, k * 100]);
+            l.property("Position").setValue([x + builds[i].width * k / 2, st.height / 2]);
+            x += builds[i].width * k;
+        }
+        st.layers.add(mStage).moveToEnd();
+        log.push(base + " — izveidots: " + added.join(", ") + ", " + st.name);
     }
 
     // 2) materiāli + numuri
@@ -121,7 +271,11 @@
     var jauni = 0;
     for (var n = 0; n < NUMURI.length; n++) {
         var N = NUMURI[n], base = N.isais;
-        if (hasComp(base, "build")) { log.push(base + " — jau ir"); continue; }
+        var miss = MULTI ? missingFor(base) : null;
+        if (MULTI ? !miss.length : hasComp(base, "build")) { log.push(base + " — jau ir"); continue; }
+        if (MULTI) {   // numuram jau ir kāda ekrāna kompozīcija → jaunajām tas pats ilgums
+            for (var ed = 0; ed < EKR.length; ed++) { var ec = screenComp(base, "build", EKR[ed]); if (ec && ec.duration > 0) { N.dur = ec.duration; break; } }
+        }
         if (!N.dur) { N.dur = NOKL_ILGUMS; log.push(base + " — ilgums nav zināms, kompozīcija " + NOKL_ILGUMS + " s (pamaini, ja vajag)"); }
         jauni++;
         var fM = folder(base, fMat); for (var s = 0; s < MAT.length; s++) folder(MAT[s], fM);
@@ -130,6 +284,7 @@
             var c = proj.items.addComp(base + "_" + role, src.width, src.height, src.pixelAspect, N.dur, mBuild.frameRate);
             c.parentFolder = fR; c.comment = "Cuerator: " + N.isais + " / " + role; return c;
         }
+        if (MULTI) { addScreens(base, miss, comp, hasComp(base, "stage")); continue; }
         var cBuild = comp("build", mBuild), cServer = comp("server", mServer), cStage = comp("stage", mStage);
         var g = cBuild.layers.add(mBuild); g.guideLayer = true;
         cServer.layers.add(cBuild);                        // kompaktam mappingam: ekrānus pārliek šeit
@@ -149,7 +304,7 @@
     // 5) rīkam: kuriem numuriem AE ir kompozīcijas (tikai, ja numuri nāk no project.json)
     try {
         var ir = [];
-        for (var vi = 0; vi < VISI.length; vi++) if (VISI[vi].id && hasComp(VISI[vi].isais, "build")) ir.push('"' + VISI[vi].id + '"');
+        for (var vi = 0; vi < VISI.length; vi++) if (VISI[vi].id && (MULTI ? screenComp(VISI[vi].isais, "build", EKR[0]) : hasComp(VISI[vi].isais, "build"))) ir.push('"' + VISI[vi].id + '"');
         if (ir.length || pf.exists) {
             var cf = new File(root.fsName + "/PROJEKTI/Cuerator/ae-comps.json");
             cf.encoding = "UTF-8";
@@ -161,6 +316,6 @@
         }
     } catch (eW) { log.push("ae-comps.json neizdevās: " + eW.message); }
 
-    if (ONLY) { alert("Cuerator: " + (jauni ? NUMURI[0].isais + " — kompozīcijas izveidotas (_build / _server / _stage)." : NUMURI[0].isais + " — kompozīcijas jau bija.") + (proj.file ? "\nSaglabā projektu (⌘S)." : "")); return; }
+    if (ONLY) { alert("Cuerator: " + (jauni ? NUMURI[0].isais + " — kompozīcijas izveidotas" + (MULTI ? " (" + EKR.length + " ekrāni + _stage)." : " (_build / _server / _stage).") : NUMURI[0].isais + " — kompozīcijas jau bija.") + (proj.file ? "\nSaglabā projektu (⌘S)." : "")); return; }
     alert("Cuerator 2 — jauni numuri: " + jauni + "\n" + log.join("\n") + "\n\nRenderēšanai: 3_Render_Cuerator_script.jsx");
 })();

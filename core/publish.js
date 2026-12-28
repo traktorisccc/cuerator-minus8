@@ -29,6 +29,7 @@ const crypto = require('crypto');
 const { fileURLToPath } = require('url');
 const P = require('./project');
 const client = require('./client');
+const S = require('./screens');
 
 const APP_DIR = path.join(__dirname, '..');
 const RENDERER = path.join(APP_DIR, 'renderer');
@@ -142,7 +143,8 @@ function buildPub(root, data, scan, events = [], { logo = null } = {}) {
     tech: {
       fps: t.fps, output: { width: t.output.width, height: t.output.height }, serverOutput: { width: t.serverOutput.width, height: t.serverOutput.height },
       masterCodec: t.masterCodec || '', previewCodec: t.previewCodec || '', mediaServer: t.mediaServer || '', sync: t.sync || '',
-      screens: (t.screens || []).map((x) => ({ name: x.name || '', width: x.width || null, height: x.height || null })),
+      // 0.9.7: vairāki ekrāni — klientam tikai nosaukums un izmērs (kā tehniskā informācija); video — stage + 1. ekrāna build
+      screens: (S.isMulti(d) ? S.list(d).map((s) => ({ name: s.name, ...s.output })) : (t.screens || [])).map((x) => ({ name: x.name || '', width: x.width || null, height: x.height || null })),
       contacts: [],
     },
     settings: { serverMapping: d.settings.serverMapping },

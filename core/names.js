@@ -125,7 +125,21 @@ function pad(nr, digits = 3) {
   return String(nr).padStart(digits, '0');
 }
 
+/**
+ * Saņemta audio versija (0.9.7): audio paliek ar oriģinālo nosaukumu, tāpēc "Saule 2024.wav" vai "Saule 24-48.wav" nav versija.
+ * Droši: v2. Skaitlis bez "v" (mix3, Saule_2) — tikai līdz 20.
+ */
+function audioVersion(stem) {
+  const m = stem.match(/(?:^|[_\- (.])v0*(\d{1,3})(?=$|[_\- ).])/i);
+  if (m) return { version: parseInt(m[1], 10) || 1, explicit: true };
+  const v = parseVersion(stem);
+  return v.explicit && v.version >= 1 && v.version <= 20 ? { version: v.version, explicit: true } : { version: 1, explicit: false };
+}
+
+/** Audio loma no project.json (pinnedFiles): "audio-minus" un "minus" ir tas pats. */
+const audioRoleKey = (r) => { const s = String(r || '').replace(/^audio-/, ''); return s === 'click' ? 'click' : ['master', 'minus', 'ref'].includes(s) ? `audio-${s}` : 'audio'; };
+
 module.exports = {
-  EXT, fileKind, stripDiacritics, normKey, toShortName, uniqueShortName, safeFolderName,
+  audioVersion, audioRoleKey, EXT, fileKind, stripDiacritics, normKey, toShortName, uniqueShortName, safeFolderName,
   parseVersion, audioSubrole, matchCue, parseRenderName, compName, pad,
 };

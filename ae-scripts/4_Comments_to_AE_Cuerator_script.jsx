@@ -1,4 +1,4 @@
-// Cuerator 4 — komentāri → After Effects marķieri (2026-12-17, v6: reference/skiču komentārus neliek; v5: autora vārds no project.json "authors"; v4: izdarītos noņem bez jautāšanas)
+// Cuerator 4 — komentāri → After Effects marķieri (2026-12-28, v7: vairāki ekrāni; v6: reference/skiču komentārus neliek; v4: izdarītos noņem bez jautāšanas)
 // Kad: kad gribi redzēt Cuerator komentārus AE. Palaiž atvērtajā SHOW projektā (tajā, kur ir <īsais>_build kompozīcijas).
 // Ko dara (sinhronizācija):
 //   1) nolasa PROJEKTI/Cuerator/komentari/*.jsonl (tikai no ŠĪ projekta mapes) un project.json (numuru īsie nosaukumi);
@@ -7,11 +7,12 @@
 //   3) uzreiz (bez jautāšanas, -8 lēmums 2026-12-03) noņem TIKAI SAVUS marķierus (ar "Cuerator k_…" komentārā), kuru
 //      komentārs Cuerator ir izdarīts (✓) vai dzēsts; beigās — "Noņemti: N". Tavus marķierus (bez "Cuerator k_") nekad
 //      neaiztiek. Ja marķierī ar roku izdzēs rindu "Cuerator k_…", tas kļūst par tavu marķieri.
+// Vairāki ekrāni: komentārs nonāk tā ekrāna kompozīcijā, pie kura video tas rakstīts; stage un klienta komentāri — pirmajā ekrānā.
 // Viss vienā AE Undo solī (Edit > Undo atjauno). Atkārtoti palaižot, esošos marķierus otrreiz neliek.
 // Izņēmums no "AE darbības tikai pievienojošas" — tikai rīka paša marķieriem (autora lēmums 2026-12-01).
 // v4: kļūdas gadījumā — paziņojums ar skripta nosaukumu, rindu un ko darīt (nevis AE vispārīgais "line 1" logs).
 (function () {
-    var SKRIPTS = "Cuerator 4 (komentāri → AE marķieri) v6";
+    var SKRIPTS = "Cuerator 4 (komentāri → AE marķieri) v7";
     var undoOpen = false;
     try {
     // ---- IESTATĪJUMI ----
@@ -47,6 +48,80 @@
     var SHORT = {}, TITLE = {};
     for (var id in D.cues) if (D.cues.hasOwnProperty(id)) { SHORT[id] = D.cues[id].shortName; TITLE[id] = D.cues[id].title; }
     var fpsProj = (D.tech && D.tech.fps) || 25;
+
+    // ---- EKRĀNI (0.9.7; tie paši likumi kā rīkā core/screens.js) ----
+    // Vairāki ekrāni: ekrānam bez atsevišķa render mapping — <īsais>_<ekrāns>; ar atsevišķu — <īsais>_build_<ekrāns> un <īsais>_server_<ekrāns>.
+    // Vecās kompozīcijas bez ekrāna nosaukuma (<īsais>_build, <īsais>_server) pieder pirmajam ekrānam. Stage — viena: <īsais>_stage.
+    function norm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); }
+    function readScreens(D) {
+        var T = (D && D.tech) || {}, raw = T.displays || [], out = [];
+        for (var i = 0; i < raw.length; i++) {
+            var s = raw[i]; if (!s || !s.fileName) continue;
+            var o = (i === 0 ? T.output : s.output) || {}, so = (i === 0 ? T.serverOutput : s.serverOutput) || {};
+            var sm = i === 0 ? (D.settings && D.settings.serverMapping) : s.serverMapping;
+            out.push({ id: s.id, name: s.name || s.fileName, file: s.fileName, names: [s.fileName].concat(s.oldFileNames || []), first: i === 0,
+                compact: sm === "compact", w: o.width || 0, h: o.height || 0, sw: so.width || 0, sh: so.height || 0 });
+        }
+        return out;
+    }
+
+    // <īsais> + (loma) + (ekrāns) + (alpha / variants): "Saule_build_MAIN_V2" → Saule · build · MAIN · variants V2
+    function readTail(rest, scr) {
+        var r = rest, role = null, alpha = false, screen = null, all = [], i, j;
+        function eat(w) {
+            if (r === w) { r = ""; return true; }
+            if (r.indexOf(w + "_") === 0) { r = r.substr(w.length + 1); return true; }
+            return false;
+        }
+        for (i = 0; i < scr.length; i++) for (j = 0; j < scr[i].names.length; j++) all.push({ s: scr[i], n: norm(scr[i].names[j]) });
+        all.sort(function (a, b) { return b.n.length - a.n.length; });
+        function eatScreen() { for (var k = 0; k < all.length; k++) if (all[k].n && eat(all[k].n)) return all[k].s; return null; }
+        screen = eatScreen();
+        if (!screen) {
+            var roles = ["build", "stage", "server"];
+            for (i = 0; i < roles.length; i++) if (eat(roles[i])) { role = roles[i]; break; }
+            if (role) { alpha = eat("alpha"); screen = eatScreen(); }
+        }
+        var toks = r ? r.split("_") : [], v = [];
+        for (i = 0; i < toks.length; i++) { if (toks[i] === "alpha") alpha = true; else if (toks[i]) v.push(toks[i]); }
+        return { role: role, alpha: alpha, screen: screen, variant: v.join("_") };
+    }
+    function splitName(name, cues, scr) {
+        var key = norm(name), keys = [key, key.replace(/^\d{1,4}_/, "")], best = null;
+        for (var a = 0; a < keys.length && !best; a++)
+            for (var i = 0; i < cues.length; i++) {
+                var sk = norm(cues[i].isais);
+                if (!sk || keys[a].indexOf(sk + "_") !== 0) continue;
+                var t = readTail(keys[a].substr(sk.length + 1), scr);
+                if (!t.role && !t.screen) continue;
+                if (!best || sk.length > best.len) { best = t; best.cue = cues[i]; best.len = sk.length; }
+            }
+        return best;
+    }
+    // Numura kompozīcija lomai un ekrānam (bez variantiem). Der arī vecie nosaukumi un kārtas numurs priekšā (010_).
+    function screenComp(base, role, S) {
+        var want = [], i, j;
+        for (i = 0; i < S.names.length; i++) want.push(norm(base + "_" + role + "_" + S.names[i]));
+        if (S.first) want.push(norm(base + "_" + role));
+        if (role === "build" || !S.compact) for (i = 0; i < S.names.length; i++) want.push(norm(base + "_" + S.names[i]));
+        if (role === "server" && !S.compact) { for (i = 0; i < S.names.length; i++) want.push(norm(base + "_build_" + S.names[i])); if (S.first) want.push(norm(base + "_build")); }
+        for (j = 0; j < want.length; j++)
+            for (i = 1; i <= proj.numItems; i++) {
+                var it = proj.item(i);
+                if (it instanceof CompItem && (norm(it.name) === want[j] || norm(it.name).replace(/^\d{3}_/, "") === want[j])) return it;
+            }
+        return null;
+    }
+    var EKR = readScreens(D), CUES = [];
+    for (var ci in SHORT) if (SHORT.hasOwnProperty(ci) && SHORT[ci]) CUES.push({ id: ci, isais: SHORT[ci] });
+    // Ekrāns, pie kura video komentārs rakstīts (pēc faila nosaukuma); nav zināms → pirmais
+    function screenOf(c) {
+        if (EKR.length < 2 || c.role === "stage") return EKR[0];
+        var P = splitName(String(c.file || "").split("/").pop().replace(/\.[^.]+$/, "").replace(/_v\d+$/i, ""), CUES, EKR);
+        if (P && P.screen) for (var i = 0; i < EKR.length; i++) if (EKR[i].id === P.screen.id) return EKR[i];
+        return EKR[0];
+    }
+    function keyOf(c) { return EKR.length > 1 ? c.cue + "|" + screenOf(c).id : c.cue; }
 
     // ---- komentāri: notikumi → stāvoklis (tā pati loģika kā Cuerator) ----
     var dir = new Folder(root.fsName + "/PROJEKTI/Cuerator/komentari");
@@ -89,23 +164,24 @@
 
     // Kas jāpievieno un kas jānoņem
     var add = [], remove = [], missingComp = {}, already = 0;
-    var comps = {};
+    var comps = {}, label = {};
     for (var cid in C) if (C.hasOwnProperty(cid)) {
         var c = C[cid];
         if (!SHORT[c.cue] || (ONLY && c.cue !== ONLY)) continue;
-        if (!comps[c.cue]) comps[c.cue] = findComp(SHORT[c.cue]) || "nav";
+        var ck = keyOf(c), sc = EKR.length ? screenOf(c) : null;
+        if (!comps[ck]) { comps[ck] = (sc ? screenComp(SHORT[c.cue], LOMA, sc) : findComp(SHORT[c.cue])) || "nav"; label[ck] = SHORT[c.cue] + (EKR.length > 1 ? "_" + (sc.compact ? LOMA + "_" : "") + sc.file : "_" + LOMA); }
     }
     // esošie rīka marķieri katrā kompozīcijā
     var existing = {};   // compName → { id: [indekss…] }
     for (var cue in comps) if (comps.hasOwnProperty(cue)) {
         var comp = comps[cue];
-        if (comp === "nav") { missingComp[SHORT[cue] + "_" + LOMA] = true; continue; }
+        if (comp === "nav") { missingComp[label[cue]] = true; continue; }
         var mp = comp.markerProperty, map = {};
         for (var k = 1; k <= mp.numKeys; k++) { var mid = idOf(mp.keyValue(k)); if (mid) (map[mid] = map[mid] || []).push(k); }
         existing[comp.id] = map;
     }
     for (var cid2 in C) if (C.hasOwnProperty(cid2)) {
-        var cc = C[cid2], cmp = comps[cc.cue];
+        var cc = C[cid2], cmp = comps[keyOf(cc)];
         if (ONLY && cc.cue !== ONLY) continue;
         if (!cmp || cmp === "nav") continue;
         var have = existing[cmp.id][cid2];

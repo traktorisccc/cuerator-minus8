@@ -14,6 +14,7 @@ const { execFile } = require('child_process');
 const P = require('./project');
 const names = require('./names');
 const media = require('./media');
+const S = require('./screens');
 
 const DIR = 'NODOTS';
 const OLD_DIR = '_nodots'; // 0.4 nodošanas (kopijas)
@@ -72,11 +73,26 @@ async function listGala(root, data) {
   return all.filter((g) => g.folder.startsWith(GALA_PREFIX)).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 }
 
-/** "Serverī tagad": katram numuram pēdējais nodotais fails. */
+/** 0.9.7: "vieta serverī" — numurs (viens / pirmais ekrāns) vai numurs + ekrāns. Vecajos manifestos ir tikai cue. */
+const itemKey = (it) => it.key || it.cue;
+const slotKey = (cueId, screen) => (screen && screen.index ? `${cueId}@${screen.id}` : cueId);
+const cueOf = (key) => String(key).split('@')[0];
+const keyTitle = (data, key, now) => {
+  const c = data.cues[cueOf(key)];
+  const n = now && now[key];
+  return `${c ? c.title : (n && n.title) || key}${n && n.screenName ? ` · ${n.screenName}` : ''}`;
+};
+/** Rindas nodošanai: katrs numurs × katrs ekrāns, setlist secībā. */
+function slots(data) {
+  const multi = S.isMulti(data);
+  return P.activeOrder(data).flatMap((id, i) => S.list(data).filter((s) => multi || !s.index).map((s) => ({ id, i, screen: s, key: slotKey(id, s) })));
+}
+
+/** "Serverī tagad": katram numuram (un ekrānam) pēdējais nodotais fails. */
 function serverNow(deliveries) {
   const now = {};
   for (const d of deliveries) {
-    for (const it of d.items || []) now[it.cue] = { ...it, deliveredAt: d.createdAt, delivery: d.folder, deliveryRel: d.rel, method: d.method };
+    for (const it of d.items || []) now[itemKey(it)] = { ...it, deliveredAt: d.createdAt, delivery: d.folder, deliveryRel: d.rel, method: d.method };
     for (const id of (d.changes && d.changes.removed) || []) delete now[id];
   }
   return now;
@@ -179,6 +195,7 @@ function deliveryName(nr, cue, file, opts) {
   if (o.lowercase) base = base.toLowerCase();
   const num = String(nr).padStart(o.digits, '0');
   const parts = [num, base];
+  if (file.screenFile) parts.push(file.screenFile); // ekrāna nosaukums — kā operators to raksta (lielie burti paliek)
   if (file.alpha) parts.push('alpha');
   parts.push(`${o.versionPrefix}${file.version}`);
   return parts.join(o.separator) + path.extname(file.name).toLowerCase();
@@ -231,16 +248,16 @@ async function plan(root, data, scanCues, deliveries) {
   const now = serverNow(deliveries);
   const fps = data.tech.fps || 25;
   const frame = 1 / fps;
-  const want = data.settings.serverMapping === 'compact' ? data.tech.serverOutput : data.tech.output;
+  const multi = S.isMulti(data);
   const rows = [];
-  for (let i = 0; i < order.length; i++) {
-    const id = order[i];
+  for (const { id, i, screen, key } of slots(data)) {
+    const want = S.serverSize(screen);
     const cue = data.cues[id];
     const s = scanCues[id] || { active: {}, roles: {} };
-    const f = s.active.server || null;
+    const f = s.active[S.roleKey('server', screen)] || null;
     const nr = String((i + 1) * ((data.settings.delivery && data.settings.delivery.step) || 1)).padStart((data.settings.delivery && data.settings.delivery.digits) || 3, '0');
-    const prev = now[id] || null;
-    const row = { cue: id, nr, title: cue.title, status: cue.status, file: null, name: null, prev, checks: [], tech: null, select: false, change: null };
+    const prev = now[key] || null;
+    const row = { key, cue: id, screen: multi ? screen.id : null, screenName: multi ? screen.name : null, nr, title: cue.title, status: cue.status, file: null, name: null, prev, checks: [], tech: null, select: false, change: null };
     if (!f) {
       row.checks.push({ level: 'error', text: 'Nav server faila' });
       rows.push(row);
@@ -254,7 +271,7 @@ async function plan(root, data, scanCues, deliveries) {
       rel: f.rel, source, name: f.origName || f.name, version: f.version, alpha: !!f.alpha, final: !!f.final, size: f.size,
       meta: meta || null, alphaDetected: alpha, delivered: f.delivered || null,
     };
-    row.name = deliveryName(nr, cue, { ...f, name: f.origName || f.name }, data.settings.delivery);
+    row.name = deliveryName(nr, cue, { ...f, name: f.origName || f.name, screenFile: multi ? screen.fileName : null }, data.settings.delivery);
 
     // Tehniskā rinda: katra vērtība ar gaidīto (ok: true / false / null — nav ar ko salīdzināt)
     const master = s.active['audio-master'];
@@ -296,8 +313,15 @@ async function plan(root, data, scanCues, deliveries) {
     row.select = !!row.change && !row.checks.some((c) => c.level === 'error');
     rows.push(row);
   }
-  // Serverī ir, bet setlistā vairs nav
-  const removed = Object.keys(now).filter((id) => !order.includes(id)).map((id) => ({ cue: id, title: (data.cues[id] || {}).title || now[id].title, prev: now[id] }));
+  // Ekrānu komplekts: kāds ekrāns atpaliek (un tas nav izvēlēts ar zvaigznīti)
+  if (multi) for (const id of order) {
+    const set = rows.filter((r) => r.cue === id && r.file);
+    const top = Math.max(0, ...set.map((r) => r.file.version));
+    for (const r of set) if (r.file.version < top && !r.file.final) r.checks.push({ level: 'warn', text: `Komplekts nesakrīt: ${r.screenName} v${r.file.version}, citam ekrānam v${top}` });
+  }
+  // Serverī ir, bet setlistā (vai ekrānu sarakstā) vairs nav
+  const have = new Set(rows.map((r) => r.key));
+  const removed = Object.keys(now).filter((k) => !have.has(k)).map((k) => ({ cue: cueOf(k), key: k, title: keyTitle(data, k, now), prev: now[k] }));
   const clone = await canClone(deliveriesDir(root, data)).catch(() => false);
   return { rows, removed, deliveries: deliveries.length, canClone: clone };
 }
@@ -305,6 +329,7 @@ async function plan(root, data, scanCues, deliveries) {
 function changesText(data, items, renumbered, removed, now, note) {
   const L = [];
   const p = data.project;
+  const ttl = (x) => `${x.title}${x.screenName ? ` · ${x.screenName}` : ''}`;
   L.push(`${p.title} — nodošana operatoram`);
   L.push(`Datums: ${new Date().toLocaleString('lv-LV')}`);
   if (note) L.push(`Piezīme: ${note}`);
@@ -313,12 +338,12 @@ function changesText(data, items, renumbered, removed, now, note) {
   const added = items.filter((x) => x.change === 'jauns');
   if (repl.length) {
     L.push('AIZSTĀT:');
-    for (const x of repl) L.push(`  ${x.number} ${x.title}: ${now[x.cue] ? now[x.cue].file : '?'}  →  ${x.file}`);
+    for (const x of repl) L.push(`  ${x.number} ${ttl(x)}: ${now[itemKey(x)] ? now[itemKey(x)].file : '?'}  →  ${x.file}`);
     L.push('');
   }
   if (added.length) {
     L.push('JAUNI:');
-    for (const x of added) L.push(`  ${x.number} ${x.title}: ${x.file}`);
+    for (const x of added) L.push(`  ${x.number} ${ttl(x)}: ${x.file}`);
     L.push('');
   }
   if (renumbered.length) {
@@ -327,14 +352,14 @@ function changesText(data, items, renumbered, removed, now, note) {
     L.push('');
   }
   if (removed.length) {
-    L.push('IZŅEMTI NO SETLIST (serverī var atstāt vai noņemt):');
+    L.push(removed.every((r) => data.cues[r.cue] && P.activeOrder(data).includes(r.cue)) ? 'EKRĀNA VAIRS NAV (serverī var atstāt vai noņemt):' : 'IZŅEMTI NO SETLIST (serverī var atstāt vai noņemt):');
     for (const r of removed) L.push(`  ${r.prev.number} ${r.title}: ${r.prev.file}`);
     L.push('');
   }
   const same = items.filter((x) => !x.change);
   if (same.length) {
     L.push('BEZ IZMAIŅĀM (iekļauti atkārtoti):');
-    for (const x of same) L.push(`  ${x.number} ${x.title}: ${x.file}`);
+    for (const x of same) L.push(`  ${x.number} ${ttl(x)}: ${x.file}`);
     L.push('');
   }
   L.push('Visi faili ar versiju nosaukumā. Pilns saraksts — cue_sheet.csv.');
@@ -343,15 +368,16 @@ function changesText(data, items, renumbered, removed, now, note) {
 
 function cueSheetCsv(data, order, now, items) {
   const fps = data.tech.fps || 25;
-  const byCue = new Map(items.map((x) => [x.cue, x]));
+  const byCue = new Map(items.map((x) => [itemKey(x), x]));
+  const multi = S.isMulti(data);
   const esc = (v) => { const s = v == null ? '' : String(v); return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const rows = [['Nr', 'Numurs', 'Izpildītājs', 'Fails', 'Versija', 'Ilgums', 'Izmērs', 'fps', 'Kodeks', 'Trigger', 'Servera cue', 'Piezīmes']];
-  order.forEach((id, i) => {
+  const rows = [['Nr', 'Numurs', 'Izpildītājs', ...(multi ? ['Ekrāns'] : []), 'Fails', 'Versija', 'Ilgums', 'Izmērs', 'fps', 'Kodeks', 'Trigger', 'Servera cue', 'Piezīmes']];
+  slots(data).forEach(({ id, i, screen, key }) => {
     const c = data.cues[id];
-    const x = byCue.get(id) || (now[id] ? { ...now[id] } : null);
+    const x = byCue.get(key) || (now[key] ? { ...now[key] } : null);
     const trig = (c.fields && c.fields.trigger) || data.settings.cueDefaults.trigger || '';
     rows.push([
-      x ? x.number : String(i + 1).padStart(3, '0'), c.title, c.artist || '', x ? x.file : '— nav nodots —', x ? `v${x.version}` : '',
+      x ? x.number : String(i + 1).padStart(3, '0'), c.title, c.artist || '', ...(multi ? [screen.name] : []), x ? x.file : '— nav nodots —', x ? `v${x.version}` : '',
       x && x.duration ? fmtTCframes(x.duration, fps) : '', x && x.resolution ? x.resolution : '', x && x.fps ? x.fps : '', x && x.codec ? x.codec : '',
       trig, (c.fields && c.fields.serverCue) || '', (c.notes || '').replace(/\s+/g, ' ').slice(0, 200),
     ]);
@@ -374,9 +400,9 @@ async function create(root, data, scanCues, cueIds, { method = 'folder', note = 
   const deliveries = await listDeliveries(root, data);
   const now = serverNow(deliveries);
   const pl = await plan(root, data, scanCues, deliveries);
-  const chosen = pl.rows.filter((r) => cueIds.includes(r.cue));
+  const chosen = pl.rows.filter((r) => cueIds.includes(r.key));
   const bad = chosen.filter((r) => !r.file);
-  if (bad.length) throw new Error(`Nav server faila: ${bad.map((r) => r.title).join(', ')}`);
+  if (bad.length) throw new Error(`Nav server faila: ${bad.map((r) => r.title + (r.screenName ? ` · ${r.screenName}` : '')).join(', ')}`);
   if (!chosen.length) throw new Error('Nav izvēlēts neviens numurs.');
   // Pirms jebkādas darbības — vai visi avoti eksistē un mērķa nosaukumi neatkārtojas
   const seen = new Set();
@@ -406,7 +432,7 @@ async function create(root, data, scanCues, cueIds, { method = 'folder', note = 
       i++;
       const m = r.file.meta || {};
       const item = {
-        number: r.nr, cue: r.cue, title: r.title, file: r.name, source: r.file.source, version: r.file.version, alpha: r.file.alpha,
+        number: r.nr, cue: r.cue, ...(r.screen ? { key: r.key, screen: r.screen, screenName: r.screenName } : {}), title: r.title, file: r.name, source: r.file.source, version: r.file.version, alpha: r.file.alpha,
         duration: m.duration || null, resolution: m.width ? `${m.width}x${m.height}` : null, fps: m.fps || null,
         codec: m.codec ? `${m.codec}${m.codecTag ? ` (${m.codecTag})` : ''}` : null, sizeBytes: r.file.size || null,
         change: r.change, op: 'none',
@@ -440,11 +466,11 @@ async function create(root, data, scanCues, cueIds, { method = 'folder', note = 
   const order = P.activeOrder(data);
   const renumbered = [];
   for (const row of pl.rows) {
-    const prev = now[row.cue];
-    if (!prev || cueIds.includes(row.cue) || prev.number === row.nr) continue;
-    renumbered.push({ cue: row.cue, title: row.title, from: prev.number, to: row.nr, file: prev.file });
+    const prev = now[row.key];
+    if (!prev || cueIds.includes(row.key) || prev.number === row.nr) continue;
+    renumbered.push({ cue: row.cue, title: row.title + (row.screenName ? ` · ${row.screenName}` : ''), from: prev.number, to: row.nr, file: prev.file });
   }
-  for (const it of items) if (it.change === 'pārnumurēts' && now[it.cue]) renumbered.push({ cue: it.cue, title: it.title, from: now[it.cue].number, to: it.number, file: it.file });
+  for (const it of items) if (it.change === 'pārnumurēts' && now[itemKey(it)]) renumbered.push({ cue: it.cue, title: it.title + (it.screenName ? ` · ${it.screenName}` : ''), from: now[itemKey(it)].number, to: it.number, file: it.file });
 
   const manifest = {
     schemaVersion: 2,
@@ -467,7 +493,7 @@ async function create(root, data, scanCues, cueIds, { method = 'folder', note = 
   };
   const txt = changesText(data, items, renumbered, pl.removed, now, note);
   await fsp.writeFile(path.join(abs, 'izmainas.txt'), txt, { flag: 'wx' });
-  await fsp.writeFile(path.join(abs, 'cue_sheet.csv'), cueSheetCsv(data, order, { ...now, ...Object.fromEntries(items.map((x) => [x.cue, x])) }, items), { flag: 'wx' });
+  await fsp.writeFile(path.join(abs, 'cue_sheet.csv'), cueSheetCsv(data, order, { ...now, ...Object.fromEntries(items.map((x) => [itemKey(x), x])) }, items), { flag: 'wx' });
   await fsp.writeFile(path.join(abs, 'nodosana.json'), JSON.stringify(manifest, null, 2), { flag: 'wx' });
   const tagged = await setLatestTag(abs, deliveries.map((x) => P.resolveCI(root, x.rel))).catch(() => false);
   await P.journal(root, method === 'folder' ? 'delivery-create' : 'delivery-mark', { folder: rel, files: items.map((x) => `${x.op}: ${x.from || x.source} → ${x.file}`) });
@@ -513,7 +539,8 @@ async function undoApply(root, data, prepared) {
 
 /** Kur fails tagad ir (pēc skenēšanas): numura server lomā fails ar šo avotu. */
 function locate(scanCues, cueId, source) {
-  const list = (scanCues[cueId] && scanCues[cueId].roles.server) || [];
+  const roles = (scanCues[cueId] && scanCues[cueId].roles) || {};
+  const list = Object.keys(roles).filter((k) => S.baseRole(k) === 'server').flatMap((k) => roles[k]);
   return list.find((f) => (f.origRel || f.rel) === source) || null;
 }
 
@@ -527,13 +554,15 @@ async function createGala(root, data, scanCues, onProgress) {
   const order = P.activeOrder(data);
   const missing = [];
   const todo = [];
-  order.forEach((id, i) => {
-    const n = now[id];
+  const multi = S.isMulti(data);
+  slots(data).forEach(({ id, i, screen, key }) => {
+    const n = now[key];
+    const ttl = data.cues[id].title + (multi ? ` · ${screen.name}` : '');
     const nr = String((i + 1) * ((data.settings.delivery && data.settings.delivery.step) || 1)).padStart((data.settings.delivery && data.settings.delivery.digits) || 3, '0');
-    if (!n) { missing.push(data.cues[id].title); return; }
+    if (!n) { missing.push(ttl); return; }
     const f = locate(scanCues, id, n.source);
-    if (!f) { missing.push(`${data.cues[id].title} (nodotais fails nav atrasts)`); return; }
-    todo.push({ id, nr, n, f, name: deliveryName(nr, data.cues[id], { name: n.source, version: n.version, alpha: n.alpha }, data.settings.delivery) });
+    if (!f) { missing.push(`${ttl} (nodotais fails nav atrasts)`); return; }
+    todo.push({ id, key, screen, nr, n, f, name: deliveryName(nr, data.cues[id], { name: n.source, version: n.version, alpha: n.alpha, screenFile: multi ? screen.fileName : null }, data.settings.delivery) });
   });
   if (!todo.length) throw new Error('Nav neviena nodota faila — gala komplektu veido no nodotajām versijām.');
   const srvAbs = P.resolveCI(root, serverRel(data));
@@ -551,12 +580,12 @@ async function createGala(root, data, scanCues, onProgress) {
     const from = t.f.abs;
     const to = path.join(abs, t.name);
     const op = await cloneOrMove(from, to); // klons; ja disks neprot (exFAT) — pārvieto
-    items.push({ number: t.nr, cue: t.id, title: data.cues[t.id].title, file: t.name, source: t.n.source, version: t.n.version, alpha: !!t.n.alpha,
+    items.push({ number: t.nr, cue: t.id, ...(multi ? { key: t.key, screen: t.screen.id, screenName: t.screen.name } : {}), title: data.cues[t.id].title, file: t.name, source: t.n.source, version: t.n.version, alpha: !!t.n.alpha,
       duration: t.n.duration || null, resolution: t.n.resolution || null, fps: t.n.fps || null, codec: t.n.codec || null, op, from: t.f.rel });
     if (onProgress) onProgress(i, todo.length, t.name);
   }
   const manifest = { schemaVersion: 1, type: 'gala', id: folder, createdAt: d.toISOString(), project: data.project.title, setlist: data.activeSetlist, items, missing };
-  await fsp.writeFile(path.join(abs, 'cue_sheet.csv'), cueSheetCsv(data, order, Object.fromEntries(items.map((x) => [x.cue, x])), items), { flag: 'wx' });
+  await fsp.writeFile(path.join(abs, 'cue_sheet.csv'), cueSheetCsv(data, order, Object.fromEntries(items.map((x) => [itemKey(x), x])), items), { flag: 'wx' });
   await fsp.writeFile(path.join(abs, 'gala.json'), JSON.stringify(manifest, null, 2), { flag: 'wx' });
   await P.journal(root, 'gala-create', { folder: `${serverRel(data)}/${folder}`, files: items.map((x) => `${x.op}: ${x.from} → ${x.file}`), missing });
   return { folder: `${serverRel(data)}/${folder}`, items, missing, moved: items.filter((x) => x.op !== 'clone').length };

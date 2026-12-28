@@ -2,7 +2,10 @@
 // jaunam projektam — poga "Izveidot mapju struktūru", pēc tam — pamācība "Kas tālāk".
 import { h, btn, badge, field, icon, folderBtn, fmtDur, parseDur, fmtSize, debounce } from '../dom.js';
 import { missingFoldersNotice } from '../health.js';
-import { state, call, saveSoon, flushSave, render, rescan, toast, navigate, createFromDraft } from '../app.js';
+import { state, call, saveSoon, flushSave, render, rescan, toast, navigate, createFromDraft, applyPins } from '../app.js';
+import { isMulti, screenList, fileBase } from '../screens.js';
+import { MAX_SCREENS, toFileName, checkFileName, sameFileName } from '../screen-rules.js';
+import { cueNumbers } from './cue.js';
 import { aeRunButton, installAePanel, AE_LABELS } from '../ae.js';
 
 const TYPES = [['koncerts', 'Koncerts'], ['izrade', 'Izrāde'], ['opera', 'Opera'], ['cits', 'Cits']];
@@ -138,12 +141,14 @@ const aeSteps = () => [
 /** 2 (0.9.4): AE "Mapping projekts" izmērus ņem no Tehniskajiem datiem; ja to nav — 1920×1080. Poga netiek bloķēta. */
 function mappingSizeWarning() {
   const t = state.data.tech;
-  const miss = [];
-  if (!(t.output && t.output.width && t.output.height)) miss.push('Build');
-  if (state.data.settings.serverMapping === 'compact' && !(t.serverOutput && t.serverOutput.width && t.serverOutput.height)) miss.push('Server');
+  const multi = isMulti();
+  const lack = (o) => !(o.width && o.height);
+  const miss = multi ? screenList().flatMap((s) => [lack(s.output) ? s.name : null, s.compact && lack(s.serverOutput) ? `${s.name} render mapping` : null]).filter(Boolean) : [];
+  if (!multi && !(t.output && t.output.width && t.output.height)) miss.push('Build');
+  if (!multi && state.data.settings.serverMapping === 'compact' && !(t.serverOutput && t.serverOutput.width && t.serverOutput.height)) miss.push('Server');
   if (!miss.length) return null;
   return h('div', { class: 'notice', role: 'status' }, badge('Izmēri', 'warning'),
-    h('span', null, `${miss.join(' un ')} izmērs nav ievadīts — mapping kompozīcijas būs 1920×1080.`),
+    h('span', null, `${multi ? `${miss.join(', ')}:` : miss.join(' un ')} izmērs nav ievadīts — mapping kompozīcijas būs 1920×1080.`),
     btn('Ievadīt izmērus', () => { const el = document.getElementById('sec-3'); if (el) el.scrollIntoView({ block: 'start' }); }, { size: 'sm', kind: 'ghost' }));
 }
 
@@ -466,11 +471,15 @@ function techSection(d) {
     }, { size: 'sm' }))) : null;
 
   return section(3, 'Tehniskie dati', [badge('Tu · ~3 min'), badge('Auto izšķirtspēja no pixel map', 'accent')],
-    h('div', { class: 'row-wrap', style: { gap: 'var(--space-4)', alignItems: 'flex-start' } },
-      res(t.output, 'Izvade — build mapping', 'build'),
-      field('Server mapping', select(d.settings, 'serverMapping', [['same', 'Tas pats kā build'], ['compact', 'Atsevišķs kompakts']], { onChange: () => render() })),
-      d.settings.serverMapping === 'compact' ? res(t.serverOutput, 'Izvade — server mapping', 'server') : null),
-    fromMap,
+    isMulti(d) ? screensBlock(d, res) : h('div', { class: 'stack-3', id: 'ekrani' },
+      h('div', { class: 'row-wrap', style: { gap: 'var(--space-4)', alignItems: 'flex-start' } },
+        res(t.output, 'Izvade — build mapping', 'build'),
+        field('Server mapping', select(d.settings, 'serverMapping', [['same', 'Tas pats kā build'], ['compact', 'Atsevišķs kompakts']], { onChange: () => render() })),
+        d.settings.serverMapping === 'compact' ? res(t.serverOutput, 'Izvade — server mapping', 'server') : null),
+      fromMap,
+      h('div', { class: 'row-gap' }, btn('Pievienot ekrānu', () => addScreen(t), { size: 'sm', iconName: 'plus' }),
+        h('span', { class: 'ui-muted small' }, 'Ja katram ekrānam vajag savu failu. Vienam ekrānam nekas nav jāpievieno.'))),
+    oldScreens(d),
     h('div', { class: 'grid-fields' },
       field('fps', select(t, 'fps', FPS.map((f) => [f, String(f)]), { parse: Number, onChange: () => { d.project.fps = t.fps; } })),
       field('Master kodeks', select(t, 'masterCodec', [['', '—'], ...CODECS.map((c) => [c, c])])),
@@ -479,7 +488,6 @@ function techSection(d) {
       field('Numuru Trigger pēc noklusējuma', select(d.settings.cueDefaults, 'trigger',
         [['', '—'], ...((d.settings.cueFields.find((f) => f.key === 'trigger') || {}).options || []).map((o) => [o, o])]),
       'Numurs to manto, kamēr tam nav iestatīts cits.')),
-    screens(t),
     h('div', { class: 'grid-fields' },
       field('Operators — vārds', input(t.contacts[0] || (t.contacts[0] = { role: 'Mediju servera operators', name: '', phone: '' }), 'name')),
       field('Operators — telefons / e-pasts', input(t.contacts[0], 'phone'))),
@@ -525,17 +533,143 @@ function syncField(d) {
     ui.other ? input(t, 'sync', { placeholder: 'Apraksti, kā tiek palaists video' }) : null));
 }
 
-function screens(t) {
-  const num = (v) => parseInt(v, 10) || null;
-  return h('div', { class: 'stack-2' },
-    h('span', { class: 'ui-overline' }, `Ekrāni · ${t.screens.length}`),
-    t.screens.length ? h('div', { class: 'list' }, t.screens.map((s, i) => h('div', { class: 'grid-row', style: { gridTemplateColumns: 'minmax(160px,1fr) 96px 16px 96px 32px' } },
-      h('input', { class: 'ui-input cell-input', value: s.name, 'aria-label': 'Ekrāna nosaukums', onInput: (e) => { s.name = e.target.value; saveSoon(); } }),
-      h('input', { class: 'ui-input ui-input--tc cell-input', value: s.width ?? '', 'aria-label': 'Platums', style: { width: '100%' }, onInput: (e) => { s.width = num(e.target.value); saveSoon(); } }),
-      h('span', { class: 'ui-muted' }, '×'),
-      h('input', { class: 'ui-input ui-input--tc cell-input', value: s.height ?? '', 'aria-label': 'Augstums', style: { width: '100%' }, onInput: (e) => { s.height = num(e.target.value); saveSoon(); } }),
-      btn('', () => { t.screens.splice(i, 1); saveSoon(); render(); }, { kind: 'ghost', size: 'sm', iconName: 'x', title: 'Dzēst ekrānu' })))) : null,
-    h('div', null, btn('Pievienot ekrānu', () => { t.screens.push({ name: '', width: null, height: null }); saveSoon(); render(); }, { size: 'sm', iconName: 'plus' })));
+// ---------- Ekrāni (0.9.7) ----------
+/** Vai kāds fails vai AE kompozīcija jau varētu lietot šī ekrāna nosaukumu? Tad veco nosaukumu atceras. */
+function screenUsed(id) {
+  const sc = state.scan;
+  if (!sc) return false;
+  if (sc.aeComps && sc.aeComps.cues.length) return true;
+  return Object.values(sc.cues).some((c) => Object.values(c.roles).flat().some((f) => f.screenNamed && f.screen === id));
+}
+
+const emptySize = () => ({ width: null, height: null, source: '' });
+
+function addScreen(t) {
+  const D = (t.displays = t.displays || []);
+  if (D.length >= MAX_SCREENS) return;
+  const removed = (t.displaysRemoved = t.displaysRemoved || []);
+  const free = (from) => {
+    let n = from;
+    while ([...D, ...removed].some((s) => sameFileName(s.fileName, `Ekrans_${n}`))) n++;
+    return n;
+  };
+  const nextId = () => { let n = 1; while ([...D, ...removed].some((s) => s.id === `e${n}`)) n++; return `e${n}`; };
+  if (!D.length) { const n = free(1); D.push({ id: nextId(), name: `Ekrāns ${n}`, fileName: `Ekrans_${n}`, oldFileNames: [] }); }
+  const n = free(D.length + 1);
+  D.push({ id: nextId(), name: `Ekrāns ${n}`, fileName: `Ekrans_${n}`, oldFileNames: [], output: emptySize(), serverMapping: 'same', serverOutput: emptySize() });
+  saveSoon();
+  rescan();
+  render();
+}
+
+function removeScreen(t, s) {
+  t.displays.splice(t.displays.indexOf(s), 1);
+  if (screenUsed(s.id)) t.displaysRemoved.push({ id: s.id, name: s.name, fileName: s.fileName, oldFileNames: s.oldFileNames || [] });
+  // palika viens un tā nosaukums nekur nav lietots → atkal parasts viena ekrāna projekts
+  if (t.displays.length === 1 && !t.displaysRemoved.length && !screenUsed(t.displays[0].id)) t.displays = [];
+  saveSoon();
+  rescan();
+  render();
+  toast(`Ekrāns "${s.name}" noņemts. Faili un AE kompozīcijas paliek. Atsaukt: ⌘Z.`);
+}
+
+/** Nosaukuma maiņa failos. Atgriež kļūdu vai null. */
+function setScreenFile(t, s, v) {
+  const err = checkFileName(v, t.displays, s.id);
+  if (err) return err;
+  if (v === s.fileName) return null;
+  const old = s.fileName;
+  if (screenUsed(s.id) && !sameFileName(old, v) && !(s.oldFileNames || []).some((x) => sameFileName(x, old))) s.oldFileNames = [...(s.oldFileNames || []), old];
+  s.oldFileNames = (s.oldFileNames || []).filter((x) => !sameFileName(x, v));
+  s.fileName = v;
+  // tāds ekrāns agrāk bija noņemts → tas ir tas pats ekrāns ar saviem failiem un zvaigznītēm
+  const back = (t.displaysRemoved || []).find((x) => [x.fileName, ...(x.oldFileNames || [])].some((n) => sameFileName(n, v)));
+  if (back) { t.displaysRemoved = t.displaysRemoved.filter((x) => x !== back); if (t.displays.indexOf(s) > 0) s.id = back.id; }
+  return null;
+}
+
+function screensBlock(d, res) {
+  const t = d.tech;
+  const D = t.displays;
+  const firstCue = cueNumbers().order.map((id) => d.cues[id].shortName)[0] || 'Saule';
+  const list = screenList(d);
+  const card = (s, i) => {
+    const out = i ? (s.output = s.output || emptySize()) : t.output;
+    const srv = i ? (s.serverOutput = s.serverOutput || emptySize()) : t.serverOutput;
+    const mapObj = i ? s : d.settings;
+    const L = list[i];
+    const nameIn = h('input', { class: 'ui-input', style: { width: '100%' }, value: s.name, 'aria-label': `Ekrāna ${i + 1} nosaukums`, onChange: (e) => {
+      const v = e.target.value.trim();
+      const auto = !s.fileName || s.fileName === toFileName(s.name);
+      const err = !v ? 'Ekrānam vajag nosaukumu.' : auto ? setScreenFile(t, s, toFileName(v)) : null;
+      if (err) { toast(err, 'danger'); e.target.value = s.name; return; }
+      s.name = v; saveSoon(); rescan(); render();
+    } });
+    const fileIn = h('input', { class: 'ui-input ui-input--tc', style: { width: '100%' }, value: s.fileName, 'aria-label': `Ekrāna ${i + 1} nosaukums failos`, onChange: (e) => {
+      const err = setScreenFile(t, s, e.target.value.trim());
+      if (err) { toast(err, 'danger'); e.target.value = s.fileName; return; }
+      saveSoon(); rescan(); render();
+    } });
+    const names = L.compact ? [`${fileBase(firstCue, 'build', L)}_v1`, `${fileBase(firstCue, 'server', L)}_v1`] : [`${fileBase(firstCue, 'build', L)}_v1`];
+    return h('div', { class: 'screen-card', 'data-screen': s.id },
+      h('span', { class: 'ui-tc ui-muted screen-card__nr' }, String(i + 1)),
+      h('div', { class: 'stack-3', style: { flex: 1, minWidth: 0 } },
+        h('div', { class: 'row-wrap', style: { gap: 'var(--space-4)', alignItems: 'flex-start' } },
+          h('div', { class: 'screen-card__f', style: { width: '176px' } }, field('Nosaukums', nameIn)),
+          h('div', { class: 'screen-card__f', style: { width: '160px' } }, field('Nosaukums failos', fileIn)),
+          h('div', { class: 'screen-card__f', style: { width: '176px' } }, field('Render mapping', select(mapObj, 'serverMapping', [['same', 'Tas pats kā build'], ['compact', 'Atsevišķs']], { onChange: () => { rescan(); render(); } }))),
+          res(out, L.compact ? 'Build izmērs' : 'Izmērs', s.name || 'ekrāna'),
+          L.compact ? res(srv, 'Render mapping izmērs', `${s.name} render`) : null),
+        h('span', { class: 'ui-muted small' }, 'Failos: ', h('span', { class: 'ui-tc' }, names.join(' · ')),
+          (s.oldFileNames || []).length ? ` · atpazīst arī: ${s.oldFileNames.join(', ')}` : '',
+          i ? '' : ' · šim ekrānam pieder arī faili bez ekrāna nosaukuma')),
+      i ? btn('', () => removeScreen(t, s), { kind: 'ghost', size: 'sm', iconName: 'x', title: `Noņemt ekrānu ${s.name} (faili paliek)` }) : h('span', { style: { width: '28px' } }));
+  };
+  return h('div', { class: 'stack-2', id: 'ekrani' },
+    h('span', { class: 'ui-overline' }, `Ekrāni · ${D.length} no ${MAX_SCREENS}`),
+    h('div', { class: 'list' }, D.map(card)),
+    h('div', { class: 'row-gap' },
+      btn('Pievienot ekrānu', () => addScreen(t), { size: 'sm', iconName: 'plus', disabled: D.length >= MAX_SCREENS }),
+      h('span', { class: 'ui-muted small' }, 'Pēc izmaiņām palaid AE skriptu "Šova projekts": tas pievienos trūkstošās kompozīcijas. Stage paliek viena visiem ekrāniem.')));
+}
+
+/** Līdz 0.9.6 ievadītais ekrānu saraksts bija tikai informācija (varbūt vienas kanvas daļas) → pats nepārvēršas. */
+function oldScreens(d) {
+  const t = d.tech;
+  const old = (t.screens || []).filter((s) => s && (s.name || s.width));
+  if (!old.length) return null;
+  const ui = state.ui;
+  const first = old[0];
+  const resize = first.width && first.height && t.output.width && (first.width !== t.output.width || first.height !== t.output.height);
+  const convert = () => {
+    const D = [];
+    const was = (t.displays || [])[0]; // agrāk jau bijuši ekrānu nosaukumi — vecos failus atpazīst arī turpmāk
+    const removed = t.displaysRemoved || [];
+    const taken = new Set([...removed.map((x) => x.id), was && was.id]);
+    let n = 0;
+    const newId = () => { do n++; while (taken.has(`e${n}`)); return `e${n}`; };
+    for (const [i, s] of old.slice(0, MAX_SCREENS).entries()) {
+      const name = (s.name || '').trim() || `Ekrāns ${i + 1}`;
+      let fileName = toFileName(name) || `Ekrans_${i + 1}`;
+      for (let k = 2; checkFileName(fileName, [...D, ...removed], null) && k < 99; k++) fileName = `${toFileName(name) || 'Ekrans'}_${k}`;
+      const base = !i && was ? { ...was, name, fileName, oldFileNames: [...(was.oldFileNames || []), was.fileName].filter((x) => x && !sameFileName(x, fileName)) } : { id: newId(), name, fileName, oldFileNames: [] };
+      D.push(i ? { ...base, output: { width: s.width || null, height: s.height || null, source: '' }, serverMapping: 'same', serverOutput: emptySize() } : base);
+    }
+    if (first.width && first.height) t.output = { width: first.width, height: first.height, source: '' };
+    t.displays = D; t.screens = [];
+    ui.oldScr = false;
+    saveSoon(); rescan(); render();
+    toast(`${D.length} ekrāni. Atsaukt: ⌘Z.`);
+  };
+  return h('div', { class: 'box stack-2', id: 'veci-ekrani' },
+    h('div', { class: 'row-gap' }, h('span', { class: 'ui-overline' }, `Vecais ekrānu saraksts · ${old.length}`),
+      h('span', { class: 'small' }, old.map((s) => `${s.name || 'bez nosaukuma'}${s.width ? ` ${s.width}×${s.height || '?'}` : ''}`).join(', '))),
+    ui.oldScr ? h('div', { class: 'notice' },
+      h('span', { style: { flex: '1 1 320px' } }, `Katrs ieraksts kļūs par atsevišķu ekrānu ar savu AE kompozīciju un failu. ${resize ? `Pirmā ekrāna izmērs mainīsies no ${t.output.width}×${t.output.height} uz ${first.width}×${first.height}. ` : ''}Ja tās ir vienas bildes daļas, nepārvērt.${old.length > MAX_SCREENS ? ` Paņems pirmos ${MAX_SCREENS}.` : ''}`),
+      btn('Pārvērst', convert, { size: 'sm', kind: 'primary' }), btn('Atcelt', () => { ui.oldScr = false; render(); }, { size: 'sm', kind: 'ghost' }))
+      : h('div', { class: 'row-gap' }, h('span', { class: 'ui-muted small' }, 'Tikai informācija. AE un failus tas neietekmē.'),
+        old.length > 1 && !isMulti(d) ? btn('Pārvērst par ekrāniem', () => { ui.oldScr = true; render(); }, { size: 'sm' }) : null,
+        btn('Noņemt sarakstu', () => { t.screens = []; saveSoon(); render(); }, { size: 'sm', kind: 'ghost' })));
 }
 
 // ---------- pixel map: ievilkt tieši tehniskajos datos ----------
@@ -626,7 +760,7 @@ function materialsSection(d) {
   return section(4, 'Skatuves tehniskie un vizuālie materiāli', [badge('Tu ievelc'), badge('Auto sašķiro', 'accent')],
     zone, host,
     state.draft ? h('p', { class: 'small', style: { margin: 0 } }, 'Melnraksts: faili tiek tikai pierakstīti sarakstā — tie tiks nokopēti, kad apakšā nospiedīsi "Izveidot mapju struktūru".') : null,
-    h('p', { class: 'ui-muted small', style: { margin: 0 } }, 'Faili tiek NOKOPĒTI projektā, oriģināli paliek savā vietā. Ja tāds pats fails projektā jau ir, to izlaiž. Audio saņem standarta nosaukumu (Saule_audio_minus_v1.wav); oriģinālais nosaukums tiek ierakstīts žurnālā. Dziesmu audio un idejas var ievilkt arī tieši uz numura Setlist skatā.'));
+    h('p', { class: 'ui-muted small', style: { margin: 0 } }, 'Faili tiek NOKOPĒTI projektā, oriģināli paliek savā vietā. Ja tāds pats fails projektā jau ir, to izlaiž. Failu nosaukumi nemainās, arī audio: tā lomu un versiju rīks tur projekta datos. Dziesmu audio un idejas var ievilkt arī tieši uz numura Setlist skatā.'));
 }
 
 const HOW = { type: ['Pēc tipa', 'success'], name: ['Pēc nosaukuma', 'success'], ask: ['Jāapstiprina', 'warning'] };
@@ -653,6 +787,7 @@ function intakeTable(ui, fill) {
     try {
       await flushSave();
       ui.result = await call('intake:copy', state.root, state.data, ui.items);
+      applyPins(ui.result);
       ui.items = [];
       rescan();
     } catch (e) { toast(e.message, 'danger'); }

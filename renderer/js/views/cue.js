@@ -3,7 +3,8 @@ import { h, icon, badge, btn, field, folderBtn, fmtDur, fmtDate, fmtSize, deboun
 import { state, requestRender, call, saveSoon, flushSave, render, rescan, navigate, toast, dropReport, isClient, isWeb, clientStatus } from '../app.js';
 import { videoPlayer, audioPlayer } from '../player.js';
 import { openLightbox } from '../lightbox.js';
-import { durationCheck, diffLabel, mismatchText, ROLE_LABEL } from '../health.js';
+import { durationCheck, diffLabel, mismatchText } from '../health.js';
+import { isMulti, screenList, roleKey, roleKeys, roleLabel, baseRole, serverSize, fileBase, screenSet, setText } from '../screens.js';
 import { commentsList, commentInput, startComment, markersFor, addComment, subtitlesAt, markSeen, approvalBar } from '../comments.js';
 import { aeCommentsButton, aeRunButton } from '../ae.js';
 import { refsGallery, refsCollapsed, clientRefsGallery, clientRefsCollapsed, visibleIdeas } from '../refs.js';
@@ -152,7 +153,7 @@ function versionMenu(id, role) {
       list.length > 1 ? h('span', { class: 'ui-muted' }, `no ${list.length}`) : null,
       shown && !same(shown, s.active[role]) ? h('span', { class: 'ui-muted' }, '(skatās)') : null,
       icon('chevronDown')),
-    open ? h('div', { class: 'popover', role: 'listbox', 'aria-label': `${ROLE_LABEL[role]} versijas`, style: { top: '30px', right: 0, width: '480px', maxHeight: '420px', overflowY: 'auto' } },
+    open ? h('div', { class: 'popover', role: 'listbox', 'aria-label': `${roleLabel(role)} versijas`, style: { top: '30px', right: 0, width: '480px', maxHeight: '420px', overflowY: 'auto' } },
       list.map((f) => h('div', { class: `ver-row ${same(f, shown) ? 'is-on' : ''}`, role: 'option', 'aria-selected': String(same(f, shown)) },
         h('button', { class: 'ui-btn ui-btn--icon ui-btn--sm ui-btn--ghost', type: 'button', 'aria-pressed': String(!!f.final), 'aria-label': `Apstiprinātā versija: ${verLabel(f, list)}`, title: f.final ? 'Noņemt zvaigznīti' : 'Atzīmēt kā apstiprināto (gala) versiju', onClick: (e) => { e.stopPropagation(); setFinal(f); } },
           icon('star', { filled: f.final, style: { color: f.final ? 'var(--accent)' : 'var(--ink-muted)' } })),
@@ -187,28 +188,51 @@ function newerNotices(id) {
   const s = state.scan.cues[id];
   const dismissed = state.ui.dismissed || {};
   return Object.entries(s.newer).filter(([role, f]) => !dismissed[`${id}:${role}:${f.rel}`]).map(([role, f]) => h('div', { class: 'notice', role: 'status' },
-    badge(ROLE_LABEL[role] || role, 'accent'),
+    badge(roleLabel(role), 'accent'),
     h('span', null, `Ir jaunāka versija (v${f.version}). Apstiprinātā ir v${s.active[role].version}. Izmantot jaunāko?`),
     h('span', { style: { flex: 1 } }),
     btn(`Izmantot v${f.version}`, () => { c.final[role] = f.origRel || f.rel; saveSoon(); rescan(); }, { size: 'sm' }),
     btn(`Paturēt v${s.active[role].version}`, () => { state.ui.dismissed = { ...dismissed, [`${id}:${role}:${f.rel}`]: true }; render(); }, { size: 'sm', kind: 'ghost' })));
 }
 
-function emptyRole(role, id) {
+function emptyRole(role, id, screen = null) {
   const c = state.data.cues[id];
   const dir = { build: 'RENDER/BUILD', stage: 'RENDER/STAGE', server: 'RENDER/SERVERIEM' }[role];
   return h('div', { class: 'empty empty--row' },
     h('span', null, `Vēl nav ${role} renderu (${dir}, nosaukums `),
-    h('span', { class: 'ui-tc' }, `${c.shortName}_${role}_v1`), ').');
+    h('span', { class: 'ui-tc' }, `${fileBase(c.shortName, role, screen)}_v1`), ').');
+}
+
+/** 0.9.7: kura ekrāna build rāda numura skatā (izvēle paliek, pārejot starp numuriem). Klientam — vienmēr pirmais. */
+function pickedScreen() {
+  const list = screenList();
+  return (!isClient() && list.find((x) => x.id === state.ui.screen)) || list[0];
+}
+
+/** Ekrānu pārslēgs virs build video; oranžs — šis ekrāns atpaliek vai faila nav. */
+function screenTabs(id, cur) {
+  const set = screenSet(state.scan.cues[id], 'build');
+  const odd = new Set([...set.behind, ...set.missing].map((x) => x.key));
+  const txt = setText(set);
+  return h('div', { class: 'stack-2', 'data-screens': id },
+    h('div', { class: 'row-gap', role: 'group', 'aria-label': 'Ekrāns' }, set.list.map((x) => h('button', {
+      class: `ui-btn ui-btn--sm screen-tab ${odd.has(x.key) ? 'is-odd' : ''}`, type: 'button', 'aria-pressed': String(x.screen.id === cur.id),
+      onClick: (e) => { e.stopPropagation(); state.ui.screen = x.screen.id; render(); },
+    }, x.screen.name, h('span', { class: 'ui-tc' }, x.file ? `v${x.file.version}` : '—')))),
+    txt ? h('span', { class: 'small', style: { color: 'var(--warning)' } }, `Ekrānu komplekts nesakrīt: ${txt}.`) : null);
 }
 
 function videoRole(id, role, players) {
   const s = state.scan.cues[id];
-  const f = shownFile(id, role);
+  const screen = role === 'build' ? pickedScreen() : null;
+  const key = roleKey(role, screen);
+  const tabs = role === 'build' && isMulti() && !isClient() ? screenTabs(id, screen) : null;
+  const anyBuild = roleKeys('build').some((k) => s.active[k]);
+  const f = shownFile(id, key);
   const fps = state.data.tech.fps || 25;
   const cv = isClient();
-  const header = cv ? h('div', { class: 'row-gap' }, h('span', { style: { fontWeight: 600 } }, ROLE_LABEL[role]), f ? h('span', { class: 'ui-tc ui-muted' }, `v${f.version}`) : null) : h('div', { class: 'row-gap' },
-    h('span', { style: { fontWeight: 600 } }, ROLE_LABEL[role]),
+  const header = cv ? h('div', { class: 'row-gap' }, h('span', { style: { fontWeight: 600 } }, isClient() ? roleLabel(role).split(' ')[0] : roleLabel(key)), f ? h('span', { class: 'ui-tc ui-muted' }, `v${f.version}`) : null) : h('div', { class: 'row-gap' },
+    h('span', { style: { fontWeight: 600 } }, roleLabel(key)),
     f ? h('span', { class: 'ui-tc ui-muted ellipsis', title: f.rel }, f.name) : null,
     f && f.alpha ? badge('alpha', 'accent') : null,
     f && f.fromTests ? badge('mapē TESTI') : null,
@@ -216,7 +240,7 @@ function videoRole(id, role, players) {
     f && f.meta && f.meta.width ? h('span', { class: 'ui-tc ui-muted small' }, `${f.meta.width}×${f.meta.height}`) : null,
     h('span', { style: { flex: 1 } }),
     f ? folderBtn(() => showInFinder(f), 'Rādīt Finder') : null,
-    (s.roles[role] || []).length ? versionMenu(id, role) : null);
+    (s.roles[key] || []).length ? versionMenu(id, key) : null);
   if (!f) {
     // Kamēr video nav — idejas build vietā (autora lēmums: atsevišķu sadaļu netaisīt)
     if (cv) {
@@ -224,9 +248,9 @@ function videoRole(id, role, players) {
       // 0.9.5: kamēr video nav — skices, ko autors atzīmējis "Rādīt klientam"
       return visibleIdeas(id).length ? h('div', { class: 'stack-2' }, h('span', { style: { fontWeight: 600 } }, 'Skices'), h('span', { class: 'ui-muted small' }, 'Vēl nav video — skices un references.'), clientRefsGallery(id)) : h('div', { class: 'empty' }, 'Vēl nav video');
     }
-    if (role === 'build' && !s.active.stage) return h('div', { class: 'stack-2' }, h('span', { style: { fontWeight: 600 } }, 'References'), refsGallery(id));
-    if (role === 'stage' && !s.active.build) return null;
-    return h('div', { class: 'stack-2' }, header, emptyRole(role, id));
+    if (role === 'build' && !s.active.stage && !anyBuild) return h('div', { class: 'stack-2' }, h('span', { style: { fontWeight: 600 } }, 'References'), refsGallery(id));
+    if (role === 'stage' && !anyBuild) return null;
+    return h('div', { class: 'stack-2' }, tabs, header, emptyRole(role, id, screen));
   }
   let pl = null;
   // Klikšķis uz atzīmes: pāriet uz vietu. Pilnekrānā nepārzīmē (tas izietu no pilnekrāna) — tikai pāriet.
@@ -252,7 +276,7 @@ function videoRole(id, role, players) {
     } : null,
   });
   players[role] = pl;
-  return h('div', { class: 'stack-2' }, header, pl);
+  return h('div', { class: 'stack-2' }, tabs, header, pl);
 }
 
 function collapseHead(key, label, open, extra = null) {
@@ -263,30 +287,37 @@ function collapseHead(key, label, open, extra = null) {
 }
 
 /** Server fails: tikai vai ir; tehniskie dati — uzklikšķinot (autora lēmums). */
-function serverLine(id) {
-  const f = shownFile(id, 'server');
+function serverLines(id) {
+  const list = screenList();
+  return isMulti() ? h('div', { class: 'stack-2' }, list.map((s) => serverLine(id, s))) : serverLine(id, list[0]);
+}
+
+function serverLine(id, screen) {
+  const role = roleKey('server', screen);
+  const title = isMulti() ? `Server fails · ${screen.name}` : 'Server fails';
+  const f = shownFile(id, role);
   const d = state.data;
-  if (!f) return h('div', { class: 'server-line', style: { cursor: 'default' } }, h('span', { style: { fontWeight: 600 } }, 'Server fails'), h('span', { class: 'ui-muted' }, 'nav'));
-  const list = state.scan.cues[id].roles.server || [];
-  const want = d.settings.serverMapping === 'compact' ? d.tech.serverOutput : d.tech.output;
+  if (!f) return h('div', { class: 'server-line', style: { cursor: 'default' } }, h('span', { style: { fontWeight: 600 } }, title), h('span', { class: 'ui-muted' }, 'nav'));
+  const list = state.scan.cues[id].roles[role] || [];
+  const want = serverSize(screen);
   const m = f.meta || {};
   const fps = d.tech.fps || 25;
   const resBad = m.width && want.width && (m.width !== want.width || m.height !== want.height);
   const fpsBad = m.fps && Math.abs(m.fps - fps) > 0.01;
-  const k = `srv:${id}`;
+  const k = `srv:${id}${screen.index ? `@${screen.id}` : ''}`;
   const open = (state.ui.open || {})[k];
   return h('div', { class: 'stack-2' },
     h('div', { class: 'row-gap', style: { flexWrap: 'nowrap' } },
       h('button', { class: 'server-line', type: 'button', 'aria-expanded': String(!!open), onClick: () => { state.ui.open = { ...(state.ui.open || {}), [k]: !open }; render(); } },
         icon(open ? 'chevronDown' : 'chevronRight', { style: { color: 'var(--ink-muted)' } }),
-        h('span', { style: { fontWeight: 600 } }, 'Server fails'),
+        h('span', { style: { fontWeight: 600 } }, title),
         h('span', { class: 'ui-tc' }, `${verLabel(f, list)} · ${fmtDate(f.mtime)}`),
         f.final ? icon('star', { filled: true, style: { color: 'var(--accent)' } }) : null,
         f.alpha ? badge('alpha', 'accent') : null,
         resBad || fpsBad ? h('span', { class: 'dot-warn', title: 'Izmērs vai fps nesakrīt ar projektu' }) : null,
-        serverNowBadge(id, state.scan.cues[id].active.server)),
+        serverNowBadge(id, state.scan.cues[id].active[role], screen)),
       folderBtn(() => showInFinder(f), 'Rādīt Finder'),
-      versionMenu(id, 'server')),
+      versionMenu(id, role)),
     open ? h('div', { class: 'box row-gap', style: { gap: 'var(--space-2) var(--space-6)' } },
       h('span', { class: 'ui-tc ellipsis', style: { flexBasis: '100%' }, title: f.rel }, f.name),
       kv('Kodeks', m.codec ? `${m.codec}${m.codecTag ? ` (${m.codecTag})` : ''}` : '…'),
@@ -298,8 +329,8 @@ function serverLine(id) {
 }
 
 /** "Serverī: v3 (nodots 10.02.)" vai "Gala v4, serverī v3 — nav nodots". */
-export function serverNowBadge(id, active) {
-  const now = state.deliv && state.deliv.now && state.deliv.now[id];
+export function serverNowBadge(id, active, screen = null) {
+  const now = state.deliv && state.deliv.now && state.deliv.now[screen && screen.index ? `${id}@${screen.id}` : id];
   if (!now) return active ? badge('Nav nodots operatoram', '') : null;
   const d = new Date(now.deliveredAt);
   const date = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.`;
@@ -323,8 +354,23 @@ function audioSection(id) {
   const main = roles.length ? { role: roles[0], f: s.active[roles[0]] } : null;
   const k = `audio:${id}`;
   const open = (state.ui.open || {})[k];
+  // 0.9.7: fails paliek ar oriģinālo nosaukumu; lomu un versiju tur project.json (pinnedFiles) — labo tepat
+  const setPin = (f, change) => {
+    c.pinnedFiles = c.pinnedFiles || {};
+    const key = Object.keys(c.pinnedFiles).find((k) => k.normalize('NFC') === f.rel.normalize('NFC')) || f.rel;
+    // pašreizējais ieraksts ir svarīgāks par to, kas uzzīmēts (kamēr lauks aktīvs, rinda var būt vēl nepārzīmēta)
+    c.pinnedFiles[key] = { role: AUDIO_ROLES.find((r) => (s.roles[r] || []).includes(f)) || 'audio', version: f.version || 1, ...c.pinnedFiles[key], ...change };
+    saveSoon();
+    rescan();
+  };
   const row = ({ role, f }) => h('div', { class: 'audio-row' },
-    h('span', { style: { fontWeight: 500 } }, `${ROLE_LABEL[role]}${(s.roles[role] || []).length > 1 ? ` v${f.version}` : ''}`),
+    h('span', { class: 'row-gap', style: { gap: 'var(--space-1)', flexWrap: 'nowrap' } },
+      h('select', { class: 'ui-input cell-input', style: { width: '108px' }, 'aria-label': `Audio loma: ${f.name}`, title: 'Kas tas par audio. Faila nosaukums nemainās.', onChange: (e) => setPin(f, { role: e.target.value }) },
+        role === 'audio' ? h('option', { value: 'audio', selected: true }, '—') : null,
+        [['audio-master', 'Master'], ['audio-minus', 'Minus'], ['click', 'Click'], ['audio-ref', 'Ref']].map(([v, l]) => h('option', { value: v, selected: role === v }, l))),
+      h('span', { class: 'ui-muted small' }, 'v'),
+      h('input', { class: 'ui-input ui-input--tc cell-input', style: { width: '40px' }, value: String(f.version || 1), inputmode: 'numeric', 'aria-label': `Audio versija: ${f.name}`, title: 'Aktīvā ir lielākā versija.',
+        onChange: (e) => { const n = parseInt(e.target.value, 10); if (n > 0 && n < 1000) setPin(f, { version: n }); else e.target.value = String(f.version || 1); } })),
     h('span', { class: 'ui-tc ui-muted small ellipsis', title: f.rel }, f.name),
     audioPlayer(f),
     folderBtn(() => showInFinder(f), 'Rādīt Finder'));
@@ -337,7 +383,7 @@ function audioSection(id) {
       all.length > 1 ? h('button', { class: 'list-row list-row--sub', type: 'button', onClick: () => { state.ui.open = { ...(state.ui.open || {}), [k]: !open }; render(); } },
         icon(open ? 'chevronDown' : 'chevronRight'), h('span', { class: 'ui-muted small' }, open ? 'Sakļaut' : `Rādīt visus (${all.length})`)) : null,
       open ? all.filter((x) => !same(x.f, main.f)).map(row) : null)
-      : h('div', { class: 'empty empty--row' }, 'Nav audio. Ievelc audio failu šeit — rīks to nokopēs uz ', h('span', { class: 'ui-tc' }, `${c.folder}/audio`), ' ar standarta nosaukumu.'),
+      : h('div', { class: 'empty empty--row' }, 'Nav audio. Ievelc audio failu šeit — rīks to nokopēs uz ', h('span', { class: 'ui-tc' }, `${c.folder}/audio`), '. Faila nosaukums nemainās.'),
     h('div', { class: 'row-gap' },
       icon('link', { style: { color: 'var(--ink-muted)' } }),
       h('input', { class: 'ui-input', style: { flex: 1, minWidth: '240px' }, value: links.url || '', placeholder: 'Spotify / YouTube saite', 'aria-label': 'Spotify vai YouTube saite',
@@ -469,7 +515,7 @@ const KEEP_NEWEST = 3;
 function cleanupCandidates(id) {
   const s = state.scan.cues[id];
   const out = [];
-  for (const role of ['build', 'stage', 'server']) {
+  for (const role of ['build', 'stage', 'server'].flatMap(roleKeys)) {
     // Aizsargāti: zvaigznīte un jebkad serveriem nodotie (nodošanas žurnāls; 0.5 — arī pārvietotie uz NODOTS)
     const delivered = new Set((state.deliv && state.deliv.sources) || []);
     const list = (s.roles[role] || []).filter((f) => !f.delivered && !delivered.has(f.rel));
@@ -481,7 +527,7 @@ function cleanupCandidates(id) {
 function filesSection(id) {
   const c = state.data.cues[id];
   const s = state.scan.cues[id];
-  const roles = ['build', 'stage', 'server', ...AUDIO_ROLES].filter((r) => (s.roles[r] || []).length);
+  const roles = ['build', 'stage', 'server', ...AUDIO_ROLES].flatMap(roleKeys).filter((r) => (s.roles[r] || []).length);
   const subs = Object.entries(s.materials);
   const count = roles.reduce((n, r) => n + s.roles[r].length, 0);
   const k = `files:${id}`;
@@ -497,7 +543,7 @@ function filesSection(id) {
         const [cur, ...old] = s.roles[r];
         const showOld = (state.ui.oldOpen || {})[`${id}:${r}`];
         return [
-          fileRow(id, ROLE_LABEL[r], cur, s.active[r]),
+          fileRow(id, roleLabel(r), cur, s.active[r]),
           old.length ? h('button', { class: 'list-row list-row--sub', type: 'button', onClick: () => { state.ui.oldOpen = { ...(state.ui.oldOpen || {}), [`${id}:${r}`]: !showOld }; render(); } },
             icon(showOld ? 'chevronDown' : 'chevronRight'), h('span', { class: 'ui-muted small' }, `Vecākas versijas (${old.length})`)) : null,
           showOld ? old.map((f) => fileRow(id, '', f, s.active[r])) : null,
@@ -517,6 +563,7 @@ function filesSection(id) {
           + 'Pirms dzēšanas parādīs sarakstu un prasīs apstiprinājumu; failus var atgūt no miskastes.',
       }),
       h('span', { class: 'ui-muted small' }, extra.length ? '' : `Nav ko sakopt: katrai lomai ≤ ${KEEP_NEWEST} versijas.`)),
+    (s.removedScreenFiles || []).length ? h('p', { class: 'ui-muted small', style: { margin: 0 } }, `Noņemtu ekrānu faili (diskā paliek): ${s.removedScreenFiles.map((f) => f.name).join(', ')}`) : null,
     hiddenList(id, s.hiddenFiles));
 }
 
@@ -534,7 +581,7 @@ export function hiddenList(cueId, files, key = null) {
 
 function fileRow(id, label, f, active) {
   return h('div', { class: 'file-row', style: { gridTemplateColumns: '96px minmax(0, 1fr) 64px 56px 72px 32px 32px' } },
-    h('span', { class: 'ui-overline' }, label),
+    h('span', { class: 'ui-overline ellipsis', title: label }, label),
     h('span', { class: 'row-gap', style: { gap: 'var(--space-2)', minWidth: 0 } },
       f.final ? icon('star', { filled: true, style: { color: 'var(--accent)' } }) : null,
       h('span', { class: 'ui-tc ellipsis', title: f.rel }, f.name),
@@ -610,9 +657,9 @@ export function cueContent(id, { page = false } = {}) {
         : cv ? commentsList(id, players, isWeb() ? null : h('span', { class: 'ui-muted small' }, 'Priekšskatījums: klients redz tikai savus komentārus; tavējie iekšējie nav redzami.'))
           : state.root ? commentsList(id, players, aeCommentsButton(id)) : null;
       // 0.8: klients apstiprina visu numuru (pie komentāriem — tur, kur viņš skatās)
-      return h('div', { class: 'stack-8' }, b, st, cv ? approvalBar(id) : null, cm, cv ? null : serverLine(id));
+      return h('div', { class: 'stack-8' }, b, st, cv ? approvalBar(id) : null, cm, cv ? null : serverLines(id));
     })(),
-    state.scan.cues[id].active.build || state.scan.cues[id].active.stage ? (cv ? clientRefsCollapsed(id, collapseHead) : refsCollapsed(id, collapseHead)) : null,
+    (cv ? ['build'] : roleKeys('build')).some((k) => state.scan.cues[id].active[k]) || state.scan.cues[id].active.stage ? (cv ? clientRefsCollapsed(id, collapseHead) : refsCollapsed(id, collapseHead)) : null,
     cv ? null : audioSection(id),
     !cv && (c.type === 'dziesma' || c.type === 'encore') ? lyricsSection(id) : null,
     cv ? null : fieldsSection(id),

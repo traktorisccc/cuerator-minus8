@@ -152,7 +152,7 @@ select.ui-input { padding-right: var(--space-6); }
 .thumbs3__btn { display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--viewer); overflow: hidden; cursor: pointer; }
 .thumbs3__btn img { width: 100%; height: 100%; object-fit: cover; }
 .thumbs3__btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.audio-row { display: grid; grid-template-columns: 96px minmax(120px, 280px) minmax(200px, 1fr) auto; gap: var(--space-3); align-items: center; min-height: 48px; padding: 0 var(--space-3); border-bottom: 1px solid var(--line); }
+.audio-row { display: grid; grid-template-columns: 184px minmax(120px, 280px) minmax(200px, 1fr) auto; gap: var(--space-3); align-items: center; min-height: 48px; padding: 0 var(--space-3); border-bottom: 1px solid var(--line); }
 .audio-row:last-child { border-bottom: 0; }
 .audio-player { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .file-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 64px 56px 72px 32px; gap: var(--space-3); align-items: center; min-height: 36px; padding: 0 var(--space-3); border-bottom: 1px solid var(--line); }
@@ -459,3 +459,13 @@ ul.plain { margin: var(--space-1) 0 0; padding: 0; list-style: none; display: fl
 .cmt__check.is-deleted { border-style: dashed; border-color: var(--danger); cursor: default; }
 
 .notes-text { white-space: pre-wrap; cursor: text; color: var(--ink); }
+
+/* 0.9.7: ekrāni */
+.screen-card { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3); border-bottom: 1px solid var(--line); }
+.screen-card:last-child { border-bottom: 0; }
+.screen-card__nr { min-width: 16px; padding-top: 26px; }
+.screen-card__f .ui-field { min-width: 0; width: 100%; }
+.screen-card__f .ui-input { width: 100%; min-width: 0; box-sizing: border-box; }
+.screen-tab { gap: var(--space-2); }
+.screen-tab[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.screen-tab.is-odd { border-color: var(--warning); }

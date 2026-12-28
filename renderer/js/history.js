@@ -73,7 +73,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const CUE_KEYS = {
   status: 'statuss', final: 'apstiprinātā versija (★)', notes: 'piezīmes', fields: 'lauki', title: 'nosaukums',
   shortName: 'īsais nosaukums', artist: 'izpildītājs', type: 'tips', ignoredFiles: 'noņemti faili', links: 'audio saites',
-  duration: 'ilgums', customFields: 'lauki', thumbnails: 'kadri', refOrder: 'references secība', refsClient: 'references klientam',
+  duration: 'ilgums', customFields: 'lauki', thumbnails: 'kadri', refOrder: 'references secība', refsClient: 'references klientam', pinnedFiles: 'failu piesaiste (audio loma, versija)',
 };
 
 export function describe(a, b) {

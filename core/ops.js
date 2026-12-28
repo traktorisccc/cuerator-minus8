@@ -127,7 +127,10 @@ async function createProject(parentDir, draft, { inPlace = false } = {}) {
   delete data.pendingIntake;
   await P.save(root, data);
   await P.journal(root, 'project-create', { folder: folderName, createdFolders: created });
-  if (pending.length) intakeResult = await require('./intake').copyItems(root, data, pending);
+  if (pending.length) {
+    intakeResult = await require('./intake').copyItems(root, data, pending);
+    await P.save(root, data); // audio lomas un versijas (pinnedFiles)
+  }
   return { root, data, created, intakeResult };
 }
 

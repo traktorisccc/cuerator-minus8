@@ -1,5 +1,6 @@
 'use strict';
-// Materiālu ievilkšana: rīks piedāvā mapi (un audio — standarta nosaukumu), autors apstiprina, rīks NOKOPĒ.
+// Materiālu ievilkšana: rīks piedāvā mapi (un audio — lomu), autors apstiprina, rīks NOKOPĒ ar oriģinālo nosaukumu.
+// 0.9.7 (-8 lēmums): audio vairs nepārsauc — loma un versija glabājas project.json (cues.<id>.pinnedFiles).
 // Oriģināli paliek neaiztikti. Esošus failus nekad nepārraksta.
 
 const fs = require('fs');
@@ -119,17 +120,24 @@ function nextFreeName(dir, fileName) {
   return candidate;
 }
 
-/** Audio standarta nosaukums: Saule_audio_master_v2.wav (nākamā brīvā versija; numura failos nav). */
-function audioTargetName(dirAbs, shortName, role, ext) {
-  const base = `${shortName}_audio_${role}`;
+/**
+ * Jauna audio versija numurā: "v2" nosaukumā, ja tā ir lielāka par esošajām; citādi nākamā (lai tikko atsūtītais ir aktīvais).
+ * Līdz 0.9.6 pārsauktie (Saule_audio_master_v1.wav) skaitās tāpat.
+ */
+function nextAudioVersion(data, cueId, dirAbs, dirRel, role, fileName) {
+  const pins = new Map(Object.entries((data.cues[cueId] || {}).pinnedFiles || {}).map(([k, v]) => [k.normalize('NFC'), v]));
+  const key = names.audioRoleKey(role);
   let max = 0;
-  try {
-    for (const n of fs.readdirSync(dirAbs)) {
-      const stem = path.basename(n, path.extname(n)).replace(/^\d{1,4}[_\- ]+/, ''); // vecie ar numuru (010_…) arī skaitās
-      if (names.normKey(stem).startsWith(names.normKey(base))) max = Math.max(max, names.parseVersion(stem).version);
-    }
-  } catch { /* mapes vēl nav */ }
-  return `${base}_v${max + 1}${ext.toLowerCase()}`;
+  let list = [];
+  try { list = fs.readdirSync(dirAbs); } catch { /* mapes vēl nav */ }
+  for (const n of list) {
+    if (names.fileKind(n) !== 'audio') continue;
+    const pin = pins.get(`${dirRel}/${n}`.normalize('NFC'));
+    if (names.audioRoleKey(pin && pin.role ? pin.role : names.audioSubrole(n)) !== key) continue;
+    max = Math.max(max, (pin && pin.version) || names.audioVersion(path.basename(n, path.extname(n))).version);
+  }
+  const own = names.audioVersion(path.basename(fileName, path.extname(fileName)));
+  return own.explicit && own.version > max ? own.version : max + 1;
 }
 
 /** Vai abi faili ir vienādi (izmērs + saturs). Lieliem failiem — sākums, vidus, beigas (pieņemts pietiekami). */
@@ -187,17 +195,23 @@ async function copyItems(root, data, items, onProgress) {
         continue;
       }
       let targetName = it.name;
-      const destCue = Object.entries(data.cues).find(([, c]) => it.dest.toLowerCase().startsWith((c.folder + '/').toLowerCase()));
+      const destCue = Object.entries(data.cues).find(([, c]) => c.folder && it.dest.toLowerCase().startsWith((c.folder + '/').toLowerCase()));
+      let pin = null;
       if (it.kind === 'audio' && destCue && /\/audio$/i.test(it.dest)) {
-        const [, c] = destCue;
-        targetName = audioTargetName(dirAbs, c.shortName, it.audioRole || 'master', path.extname(it.name));
+        const role = it.audioRole || 'master';
+        pin = { cue: destCue[0], role: names.audioRoleKey(role), version: nextAudioVersion(data, destCue[0], dirAbs, it.dest, role, it.name) };
       }
       targetName = nextFreeName(dirAbs, targetName);
       const target = path.join(dirAbs, targetName);
       await fsp.copyFile(it.src, target, fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE);
       const rel = path.relative(root, target).split(path.sep).join('/');
-      done.push({ from: it.src, to: rel, originalName: it.name });
-      await P.journal(root, 'copy-in', { from: it.src, to: rel, originalName: it.name });
+      if (pin) {
+        pin.rel = rel;
+        const c = data.cues[pin.cue];
+        (c.pinnedFiles = c.pinnedFiles || {})[rel] = { role: pin.role, version: pin.version };
+      }
+      done.push({ from: it.src, to: rel, originalName: it.name, ...(pin ? { pin } : {}) });
+      await P.journal(root, 'copy-in', { from: it.src, to: rel, originalName: it.name, ...(pin ? { role: pin.role, version: pin.version } : {}) });
     } catch (err) {
       errors.push({ name: it.name, message: err.message });
     }
@@ -208,7 +222,7 @@ async function copyItems(root, data, items, onProgress) {
 
 /**
  * Faili, ievilkti tieši uz numura (rindas / satura): bildes → references/, audio → audio/ ar
- * standarta nosaukumu, video → prerender/. Pārējo neņem (to dara Projekta cilnē).
+ * oriģinālo nosaukumu, video → prerender/. Pārējo neņem (to dara Projekta cilnē).
  */
 async function dropOnCue(root, data, cueId, paths, opts = {}) {
   const cue = data.cues[cueId];
@@ -244,4 +258,4 @@ async function saveIdeaImage(root, data, cueId, pngBuffer) {
   return rel;
 }
 
-module.exports = { expand, propose, destinations, copyItems, audioTargetName, findDuplicate, dropOnCue, saveIdeaImage };
+module.exports = { expand, propose, destinations, copyItems, nextAudioVersion, findDuplicate, dropOnCue, saveIdeaImage };

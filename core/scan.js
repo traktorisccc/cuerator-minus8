@@ -6,6 +6,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const names = require('./names');
+const S = require('./screens');
 const { orderRefs } = require('./refs');
 const { resolveCI, toolDir, missingStructure, IDEAS_SUBFOLDER, aeScriptVersion, bundledAeVersions } = require('./project');
 
@@ -74,6 +75,13 @@ function variantOf(comp, role) {
   return rest.length ? rest.join('_') : null;
 }
 
+/** Tas pats projektam ar ekrāniem: "Saule_build_MAIN_V2" → "v2" (MAIN ir ekrāns, nevis variants). */
+function variantIn(comp, cues, screens) {
+  if (!comp) return null;
+  const p = S.splitName(comp, cues, screens);
+  return p ? p.variant : null;
+}
+
 /** Jaunākā augšā. Faili no vecās RENDER/TESTI mapes — aiz īstajām versijām (to numerācija ir cita). */
 function sortVersions(list) {
   return list.sort((a, b) => (!!a.fromTests - !!b.fromTests) || (a.fromTests ? b.mtime - a.mtime : (b.version - a.version) || (b.mtime - a.mtime)));
@@ -104,13 +112,18 @@ async function scan(root, data) {
   };
 
   for (const c of cueList) {
-    result.cues[c.id] = { roles: {}, active: {}, tests: [], ideas: [], hiddenFiles: [], materials: {}, materialFiles: 0, lyrics: null, missingPinned: [], newer: {} };
+    result.cues[c.id] = { roles: {}, active: {}, tests: [], ideas: [], hiddenFiles: [], removedScreenFiles: [], materials: {}, materialFiles: 0, lyrics: null, missingPinned: [], newer: {} };
   }
 
+  // macOS diski vienu un to pašu "ā" glabā divos veidos (NFC / NFD) — piesaistes salīdzina vienā formā
+  const nfc = (s) => String(s).normalize('NFC');
+  const screens = S.known(data);
+  const displays = S.list(data);
+  const multi = S.isMulti(data);
   const pinned = new Map();
   const ignored = new Map(); // rel → cueId (vai null — projekta līmenī)
   for (const c of cueList) {
-    for (const [rel, p] of Object.entries(c.pinnedFiles || {})) pinned.set(rel, { cueId: c.id, ...p });
+    for (const [rel, p] of Object.entries(c.pinnedFiles || {})) pinned.set(nfc(rel), { cueId: c.id, orig: rel, ...p });
     for (const rel of c.ignoredFiles || []) ignored.set(rel, c.id);
   }
   for (const rel of data.settings.ignoredFiles || []) if (!ignored.has(rel)) ignored.set(rel, null);
@@ -122,6 +135,13 @@ async function scan(root, data) {
     return true;
   };
 
+  // Ekrāns failam: nosaukumā nav → pirmais. screenName — tikai, ja ekrānu ir vairāki (saskarnei).
+  const setScreen = (f, hit) => {
+    const s = (f.role !== 'stage' && hit && displays.find((x) => x.id === hit.id)) || displays[0];
+    f.screen = s.id;
+    f.screenNamed = !!hit;
+    if (multi && f.role !== 'stage') f.screenName = s.name;
+  };
   const add = (cueId, role, f) => {
     const s = result.cues[cueId];
     if (!s) return;
@@ -138,22 +158,25 @@ async function scan(root, data) {
     for (const f of files) {
       result.counts.files++;
       if (f.kind !== 'video' || hide(f)) continue;
-      const info = names.parseRenderName(f.name, cueList);
+      const info = S.parseRender(f.name, cueList, screens);
       const role = dirRole === 'tests' ? (['build', 'stage', 'server'].includes(info.nameRole) ? info.nameRole : 'build') : dirRole;
-      const pin = pinned.get(f.rel);
+      const pin = pinned.get(nfc(f.rel));
+      // Noņemta ekrāna fails — nav cita ekrāna versija; rāda tikai kā "noņemts ekrāns"
+      if (info.screen && info.screen.removed && info.cueId && !pin) { result.cues[info.cueId].removedScreenFiles.push(f); continue; }
       const file = {
         ...f, role, version: info.version, versionExplicit: info.versionExplicit, alpha: info.alpha,
         nr: info.nr, nameRole: info.nameRole, comp: renderLog[info.stem.toLowerCase()] || null,
         fromTests: dirRole === 'tests',
       };
-      file.variant = variantOf(file.comp, info.nameRole || role);
+      file.variant = screens.length ? variantIn(file.comp, cueList, screens) : variantOf(file.comp, info.nameRole || role);
+      setScreen(file, info.screen);
       if (pin) {
         file.pinned = true;
-        file.role = pin.role || role;
+        file.role = S.baseRole(pin.role || role);
         if (pin.version) file.version = pin.version;
-        add(pin.cueId, file.role, file);
+        add(pin.cueId, S.roleKey(file.role, displays.find((s) => s.id === file.screen)), file);
       } else if (info.cueId) {
-        add(info.cueId, role, file);
+        add(info.cueId, S.roleKey(role, displays.find((s) => s.id === file.screen)), file);
       } else if (dirRole !== 'tests') {
         result.unattached.push(file);
       }
@@ -163,16 +186,19 @@ async function scan(root, data) {
   // 1b. Nodotie server faili (0.5: rīks tos pārvietojis uz SERVERIEM/NODOTS/… vai GALA_…) — tā pati versiju secība.
   // Ja oriģināls vēl ir SERVERIEM (0.4 kopijas) — rāda oriģinālu, nevis kopiju.
   try {
-    const have = new Set(Object.values(result.cues).flatMap((c) => (c.roles.server || []).map((f) => f.rel)));
+    const have = new Set(Object.values(result.cues).flatMap((c) => Object.keys(c.roles).filter((k) => S.baseRole(k) === 'server').flatMap((k) => c.roles[k].map((f) => f.rel))));
     for (const d of await require('./delivery').deliveredFiles(root, data)) {
       if (!result.cues[d.cue] || have.has(d.origRel) || ignored.has(d.rel)) continue;
-      const nm = names.parseRenderName(d.origName, cueList);
-      add(d.cue, 'server', {
+      const nm = S.parseRender(d.origName, cueList, screens);
+      if (nm.screen && nm.screen.removed) continue;
+      const file = {
         rel: d.rel, abs: d.abs, name: d.name, size: d.size, mtime: d.mtime, kind: 'video', role: 'server',
         version: d.version || nm.version, versionExplicit: true, alpha: d.alpha, nr: null, nameRole: 'server',
         comp: renderLog[path.basename(d.origName, path.extname(d.origName)).toLowerCase()] || null,
         origRel: d.origRel, origName: d.origName, delivered: d.delivered, deliveredKind: d.kind,
-      });
+      };
+      setScreen(file, nm.screen);
+      add(d.cue, S.roleKey('server', displays.find((s) => s.id === file.screen)), file);
     }
   } catch { /* bojāts manifests netraucē skenēšanai */ }
 
@@ -195,10 +221,10 @@ async function scan(root, data) {
       s.materials[inSub] = (s.materials[inSub] || 0) + 1;
       s.materialFiles++;
       if (inSub.toLowerCase() === 'audio' && f.kind === 'audio') {
-        const pin = pinned.get(f.rel);
-        const v = names.parseVersion(path.basename(f.name, path.extname(f.name)));
-        const subRole = pin ? pin.role : names.audioSubrole(f.name);
-        const role = subRole === 'click' ? 'click' : subRole ? `audio-${subRole}` : 'audio';
+        // 0.9.7: audio paliek ar oriģinālo nosaukumu; loma un versija — no project.json (pinnedFiles), citādi no nosaukuma
+        const pin = pinned.get(nfc(f.rel));
+        const v = names.audioVersion(path.basename(f.name, path.extname(f.name)));
+        const role = names.audioRoleKey(pin && pin.role ? pin.role : names.audioSubrole(f.name));
         add(cueId, role, { ...f, role, version: pin && pin.version ? pin.version : v.version, versionExplicit: v.explicit, pinned: !!pin });
       }
       if (inSub.toLowerCase() === 'teksts' && /\.txt$/i.test(f.name)) s.lyrics = f.rel;
@@ -207,15 +233,17 @@ async function scan(root, data) {
     }
   }
   // Ar roku piesaistīti faili ārpus parastajām vietām
-  for (const [rel, p] of pinned) {
-    const already = Object.values(result.cues[p.cueId] ? result.cues[p.cueId].roles : {}).some((l) => l.some((f) => f.rel === rel));
+  for (const [key, p] of pinned) {
+    const rel = p.orig;
+    const already = Object.values(result.cues[p.cueId] ? result.cues[p.cueId].roles : {}).some((l) => l.some((f) => nfc(f.rel) === key));
     if (already || !result.cues[p.cueId]) continue;
     const abs = resolveCI(root, rel);
     try {
       const st = await fsp.stat(abs);
       add(p.cueId, p.role, { rel, abs, name: path.basename(rel), size: st.size, mtime: st.mtimeMs, kind: names.fileKind(rel), role: p.role, version: p.version || 1, versionExplicit: !!p.version, pinned: true });
     } catch {
-      result.cues[p.cueId].missingPinned.push(rel);
+      // audio lomu rīks ieraksta pats — ja failu Finder izdzēš, tas vienkārši vairs nav (kā līdz 0.9.6)
+      if (!/^(audio|click|master|minus|ref)/.test(p.role || '')) result.cues[p.cueId].missingPinned.push(rel);
     }
   }
 

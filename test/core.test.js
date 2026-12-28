@@ -87,7 +87,7 @@ test('jauns projekts, setlist, materiāli, .ics (pagaidu mapē)', async () => {
   const after = JSON.parse(fs.readFileSync(path.join(root, 'PROJEKTI/Cuerator/project.json'), 'utf8'));
   assert.equal(after.project.notes, 'n11');
 
-  // fails no "mūziķa" → nokopēts ar standarta nosaukumu, oriģināls paliek
+  // fails no "mūziķa" → nokopēts ar ORIĢINĀLO nosaukumu (0.9.7), loma — project.json; oriģināls paliek
   const src = path.join(tmp, 'Saule MINUS final.wav');
   fs.writeFileSync(src, 'x');
   const files = await intake.expand([src]);
@@ -95,7 +95,7 @@ test('jauns projekts, setlist, materiāli, .ics (pagaidu mapē)', async () => {
   assert.equal(prop[0].dest, 'MATERIALI/Saule/audio');
   assert.equal(prop[0].audioRole, 'minus');
   const res = await intake.copyItems(root, loaded, prop);
-  assert.equal(res.done[0].to, 'MATERIALI/Saule/audio/Saule_audio_minus_v1.wav');
+  assert.equal(res.done[0].to, 'MATERIALI/Saule/audio/Saule MINUS final.wav');
   assert.ok(fs.existsSync(src));
   // tas pats fails vēlreiz → izlaists, nevis " (2)" vai v2
   const res2 = await intake.copyItems(root, loaded, intake.propose(await intake.expand([src]), loaded));
@@ -120,7 +120,7 @@ test('jauns projekts, setlist, materiāli, .ics (pagaidu mapē)', async () => {
   assert.deepEqual(s.cues[sauleId].roles.build.map((f) => f.version), [2, 9]);
   assert.ok(s.cues[sauleId].roles.build[1].fromTests);
   assert.equal(s.cues[sauleId].hiddenFiles.length, 1);
-  assert.equal(s.cues[sauleId].active['audio-minus'].name, 'Saule_audio_minus_v1.wav');
+  assert.equal(s.cues[sauleId].active['audio-minus'].name, 'Saule MINUS final.wav');
   assert.equal(s.cues[sauleId].ideas.length, 1);
   assert.equal(s.unattached.length, 1);
   assert.deepEqual(s.missingFolders, []);
@@ -297,9 +297,9 @@ test('0.5: DXV alfa — kadru tags apgrieztā secībā (5TXD / 1TXD)', async () 
 test('0.5: AE skripti — sintakse un versijas', () => {
   for (const f of P.bundledAeScripts()) new Function(fs.readFileSync(path.join(__dirname, '..', 'ae-scripts', f), 'utf8')); // eslint-disable-line no-new-func
   const v = P.bundledAeVersions();
-  assert.equal(v[3].version, 6);
-  assert.equal(v[4].version, 6); // 0.9.6: v6 — reference komentārus marķieros neliek (v5: autora vārds no "authors"; v4: izdarītos noņem bez jautāšanas)
-  assert.equal(v[2].version, 3);
+  assert.equal(v[3].version, 7);
+  assert.equal(v[4].version, 7); // 0.9.7: v7 — ekrāni; 0.9.6: v6 — reference komentārus marķieros neliek (v5: autora vārds no "authors"; v4: izdarītos noņem bez jautāšanas)
+  assert.equal(v[2].version, 4);
 });
 
 test('0.6: klienta dati — bez failu ceļiem; web kopija ar ffmpeg', async () => {

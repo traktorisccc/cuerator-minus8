@@ -63,7 +63,7 @@ function createCatalog({ onUpdate = () => {} } = {}) {
     const s = await scan(root, data);
     for (const c of Object.values(s.cues)) {
       for (const [role, list] of Object.entries(c.roles)) {
-        for (const f of list) decorate(root, f, ROLE_THUMBS.includes(role) && f === c.active[role]);
+        for (const f of list) decorate(root, f, ROLE_THUMBS.includes(role.split('@')[0]) && f === c.active[role]);
       }
       // 0.9.4: video references — metadati + viens kadrs (10%); bildēm tikai url
       c.ideas.forEach((f) => { if (f.kind === 'video') decorate(root, f, true, [0.1]); else f.url = fileUrl(f.abs); });

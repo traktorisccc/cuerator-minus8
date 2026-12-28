@@ -1,8 +1,8 @@
-# Cuerator — prototips 0.9.6
+# Cuerator — prototips 0.9.7
 
 Mac lietotne (Electron) skatuves video sagatavošanai un pārskatīšanai. Cilnes: **Projekta dati**, **Setlist**, **Storyboard**, **Klientam** (publicēšana), **Iestatījumi** (zobrats augšā: autors, logo, serveris), **Videotiem** (nodošana operatoram); numura saturs ar komentāriem un numura lapa. Klients skatās un komentē web skatītājā (tas pats interfeiss) bez konta.
 
-Kas mainījies salīdzinājumā ar 0.8 — sk. projektā `prototips-0.9.md`; 0.9.1 — `prototips-0.9.1.md`; 0.9.2 — `prototips-0.9.2.md`; 0.9.3 — `prototips-0.9.3.md` (logo, kājene, iepakošana `.dmg`); 0.9.4 — `prototips-0.9.4.md` (references ar video, noņemt/aizstāt/secība, `references/` katram numuram, ffprobe arm64); 0.9.5 — `prototips-0.9.5.md` (Iestatījumi: autors, savs logo, serveris; viens .dmg; kods bez personīgiem datiem); 0.9.6 — `prototips-0.9.6.md` (poga "Atjaunot" no GitHub; reference/skiču komentāri).
+Kas mainījies salīdzinājumā ar 0.8 — sk. projektā `prototips-0.9.md`; 0.9.1 — `prototips-0.9.1.md`; 0.9.2 — `prototips-0.9.2.md`; 0.9.3 — `prototips-0.9.3.md` (logo, kājene, iepakošana `.dmg`); 0.9.4 — `prototips-0.9.4.md` (references ar video, noņemt/aizstāt/secība, `references/` katram numuram, ffprobe arm64); 0.9.5 — `prototips-0.9.5.md` (Iestatījumi: autors, savs logo, serveris; viens .dmg; kods bez personīgiem datiem); 0.9.6 — `prototips-0.9.6.md` (poga "Atjaunot" no GitHub; reference/skiču komentāri); 0.9.7 — `prototips-0.9.7.md` (vairāki ekrāni; audio ar oriģinālo nosaukumu).
 
 ---
 

@@ -11,6 +11,8 @@ import { state, call, render, requestRender, toast, saveSoon, me, authorName, is
 const live = (c) => c.state !== 'hidden';
 const isOpen = (c) => c.state === 'open';
 const isDone = (c) => c.state === 'done';
+import { isMulti } from './screens.js';
+
 const ROLE_SHORT = { build: 'build', stage: 'stage' };
 const isClientC = (c) => c.author === 'klients';
 // 0.9.6 (ideja 13): komentāri pie referencēm (skicēm) — role 'ref', file = oriģinālais references/… ceļš (arī klienta lapā,
@@ -190,7 +192,10 @@ export function countChip(cueId) {
 /** Kur rakstīts: "build v5". */
 export function whereLabel(c) {
   if (isRefC(c)) return isClient() ? 'skice' : 'reference';
-  return `${ROLE_SHORT[c.role] || c.role || ''} v${c.version || 1}`.trim();
+  // vairāki ekrāni: "build MAIN v5" (klients ekrānus neizšķir)
+  const s = !isClient() && isMulti() && state.scan && state.scan.cues[c.cue];
+  const f = s && c.file ? Object.values(s.roles).flat().find((x) => x.rel === c.file || x.origRel === c.file) : null;
+  return `${ROLE_SHORT[c.role] || c.role || ''}${f && f.screenName ? ` ${f.screenName}` : ''} v${c.version || 1}`.trim();
 }
 
 let afterAdd = null; // pilnekrānā: atjaunināt atzīmes vietā (pārzīmēšana izietu no pilnekrāna)
