@@ -1,8 +1,8 @@
-# Cuerator — prototips 0.9.7
+# Cuerator — prototips 0.9.8
 
 Mac lietotne (Electron) skatuves video sagatavošanai un pārskatīšanai. Cilnes: **Projekta dati**, **Setlist**, **Storyboard**, **Klientam** (publicēšana), **Iestatījumi** (zobrats augšā: autors, logo, serveris), **Videotiem** (nodošana operatoram); numura saturs ar komentāriem un numura lapa. Klients skatās un komentē web skatītājā (tas pats interfeiss) bez konta.
 
-Kas mainījies salīdzinājumā ar 0.8 — sk. projektā `prototips-0.9.md`; 0.9.1 — `prototips-0.9.1.md`; 0.9.2 — `prototips-0.9.2.md`; 0.9.3 — `prototips-0.9.3.md` (logo, kājene, iepakošana `.dmg`); 0.9.4 — `prototips-0.9.4.md` (references ar video, noņemt/aizstāt/secība, `references/` katram numuram, ffprobe arm64); 0.9.5 — `prototips-0.9.5.md` (Iestatījumi: autors, savs logo, serveris; viens .dmg; kods bez personīgiem datiem); 0.9.6 — `prototips-0.9.6.md` (poga "Atjaunot" no GitHub; reference/skiču komentāri); 0.9.7 — `prototips-0.9.7.md` (vairāki ekrāni; audio ar oriģinālo nosaukumu).
+Kas mainījies salīdzinājumā ar 0.8 — sk. projektā `prototips-0.9.md`; 0.9.1 — `prototips-0.9.1.md`; 0.9.2 — `prototips-0.9.2.md`; 0.9.3 — `prototips-0.9.3.md` (logo, kājene, iepakošana `.dmg`); 0.9.4 — `prototips-0.9.4.md` (references ar video, noņemt/aizstāt/secība, `references/` katram numuram, ffprobe arm64); 0.9.5 — `prototips-0.9.5.md` (Iestatījumi: autors, savs logo, serveris; viens .dmg; kods bez personīgiem datiem); 0.9.6 — `prototips-0.9.6.md` (poga "Atjaunot" no GitHub; reference/skiču komentāri); 0.9.7 — `prototips-0.9.7.md` (vairāki ekrāni; audio ar oriģinālo nosaukumu); 0.9.8 — `prototips-0.9.8.md` (numuru `_stage` = `MAPPING_stage` kopija).
 
 ---
 
@@ -130,7 +130,7 @@ Savā mapē `PROJEKTI/Cuerator/` (burtu lielums netiek ņemts vērā):
 Ārpus tās rīks tikai:
 - **web kopijas klientam (0.9):** `RENDER/WEB/` (video 1920 px H.264) un `RENDER/WEB/skatuve/` (skatuves bildes JPEG ≤2560 px) — rīka paši faili, mapi var droši izdzēst (nākamajā publicēšanā izveidojas no jauna). Skenēšana un mapes vērošana to ignorē;
 - **izveido** mapes (jaunam projektam visu struktūru; trūkstošās — ar pogu "Izveidot trūkstošās mapes"; jaunam numuram `MATERIALI/<numurs>/…`; idejām `references/`);
-- **ieliek 4 AE skriptus** `PROJEKTI/AE/` (tikai ja to tur nav — esošos nepārraksta; atjaunināt — ar pogu, vecie uz miskasti);
+- **ieliek 5 AE skriptus** `PROJEKTI/AE/` (tikai ja to tur nav — esošos nepārraksta; atjaunināt — ar pogu, vecie uz miskasti);
 - **AE panelis** `Cuerator.jsx` — tikai ar pogu "Uzstādīt AE paneli", AE mapē `Scripts/ScriptUI Panels/`;
 - **palaiž AE skriptus** ar pogu (AppleScript) — tikai ar klikšķi, pēc pārbaudes, ka AE atvērts šī projekta .aep;
 - **nodošana operatoram (izņēmums — pārvieto):** nododamos server failus **pārvieto** no `RENDER/SERVERIEM/` uz jaunu mapi `RENDER/SERVERIEM/NODOTS/<Projekts>_nodots_<NN>_<datums>/` un tur nosauc numurēti (`001_saule_v4.mov`) + `izmainas.txt`, `cue_sheet.csv`, `nodosana.json`. Tajā pašā diskā tā ir tikai pārsaukšana (uzreiz, bez vietas). Jau nodotu failu nodod vēlreiz ar APFS klonu; ja disks neprot (exFAT) — pārvieto no vecās mapes. Jaunākajai mapei — Finder zaļā birka. "Atsaukt nodošanu" — faili atpakaļ ar sākotnējiem nosaukumiem, mape uz miskasti;
@@ -177,6 +177,6 @@ relizes/        "Kas jauns" katrai relīzei (<versija>.md)
 web/            klienta skatītāja daļas serverim (web-api.js, api.php)
 launcher/       Cuerator.app ikona (avots)
 Cuerator.app    palaidējs bez Termināļa (shell skripts + ikona)
-ae-scripts/     4 AE skripti, ko rīks ieliek jauna projekta PROJEKTI/AE
+ae-scripts/     5 AE skripti, ko rīks ieliek jauna projekta PROJEKTI/AE
 renderer/       saskarne (dizaina sistēma "Dizains manai platformai")
 ```

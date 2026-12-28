@@ -284,9 +284,9 @@ async function scan(root, data) {
   }
   const aeFiles = await walk(root, F.ae, { depth: 0 });
   result.ae = aeFiles.filter((f) => /\.aep$/i.test(f.name)).sort((a, b) => b.mtime - a.mtime);
-  // AE skripti pamācībai "Kas tālāk": 1_… mapping, 2_… šova projekts, 3_… renderēšana, 4_… komentāri → marķieri
+  // AE skripti pamācībai "Kas tālāk": 1_… mapping, 2_… šova projekts, 3_… renderēšana, 4_… komentāri → marķieri, 5_… stage no mapping
   const bundled = bundledAeVersions();
-  result.aeScripts = aeFiles.filter((f) => /^[1234][_\- ].*\.jsx(bin)?$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name)).map((f) => {
+  result.aeScripts = aeFiles.filter((f) => /^[1-5][_\- ].*\.jsx(bin)?$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name)).map((f) => {
     const step = Number(f.name[0]);
     const version = /\.jsx$/i.test(f.name) ? aeScriptVersion(f.abs) : null;
     const b = bundled[step];

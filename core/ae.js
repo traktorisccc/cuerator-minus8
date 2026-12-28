@@ -86,7 +86,7 @@ async function openProjectPath(app) {
   } finally { try { fs.unlinkSync(tmp); } catch { /* nav */ } }
 }
 
-/** Projekta skripts pēc soļa (1–4) no PROJEKTI/AE. */
+/** Projekta skripts pēc soļa (1–5) no PROJEKTI/AE. */
 function projectScript(root, data, step) {
   const dir = P.resolveCI(root, data.settings.folders.ae || 'PROJEKTI/AE');
   let names = [];
@@ -102,7 +102,7 @@ const inside = (child, parent) => {
 
 /**
  * Pārbaude pirms palaišanas: kas ir atvērts AE un vai drīkst palaist šo soli.
- * 1., 2. skripts — nesaglabāts (tukšs) projekts vai .aep no šī projekta; 3., 4. — tikai .aep no šī projekta.
+ * 1., 2. skripts — nesaglabāts (tukšs) projekts vai .aep no šī projekta; 3.–5. — tikai .aep no šī projekta.
  */
 async function check(root, step, { needShow = false } = {}) {
   let app;

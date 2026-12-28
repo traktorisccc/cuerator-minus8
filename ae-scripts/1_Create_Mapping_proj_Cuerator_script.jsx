@@ -1,4 +1,4 @@
-// Cuerator 1 — MAPPING projekta sagatave (2026-12-28, v4: vairāki ekrāni; v3: brīdina pirms izveides, ja Build izmērs nav ievadīts)
+// Cuerator 1 — MAPPING projekta sagatave (2026-12-28, v5: MAPPING_stage jau satur ekrānus; v4: vairāki ekrāni; v3: brīdina pirms izveides, ja Build izmērs nav ievadīts)
 // Kad: projekta sākumā, tukšā AE projektā (File > New Project), vienreiz.
 // Ko dara: izveido _MAPPING mapi ar MAPPING_build / MAPPING_server / MAPPING_stage (+ PIXELMAP)
 //          un saglabā projektu kā <projekta mape>/PROJEKTI/AE/<projekts>_MAPPING.aep
@@ -76,12 +76,12 @@
     var f = proj.items.addFolder("_MAPPING");
     var g = proj.items.addFolder("PIXELMAP"); g.parentFolder = f;
     function comp(name, w, h, note) { var c = proj.items.addComp(name, w, h, 1, 10, FPS); c.parentFolder = f; c.comment = note; return c; }
-    var made = [];
+    var made = [], forStage = [];
     if (EKR.length > 1) {
         for (var ej = 0; ej < EKR.length; ej++) {
             var K = EKR[ej];
             var bn = (K.compact ? "MAPPING_build_" : "MAPPING_") + K.file;
-            comp(bn, K.w, K.h, "Cuerator: ekrāns " + K.name + " — tajā būvē numurus" + (K.compact ? "" : " (tas pats arī serverim)"));
+            forStage.push(comp(bn, K.w, K.h, "Cuerator: ekrāns " + K.name + " — tajā būvē numurus" + (K.compact ? "" : " (tas pats arī serverim)")));
             made.push(bn + " " + K.w + "×" + K.h);
             if (K.compact) {
                 comp("MAPPING_server_" + K.file, K.sw, K.sh, "Cuerator: ekrāns " + K.name + " — kompaktais izkārtojums serverim");
@@ -89,16 +89,25 @@
             }
         }
     } else {
-    comp("MAPPING_build",  B.w, B.h, "Cuerator: organiskais ekrānu izkārtojums — tajā būvē numurus");
+    forStage.push(comp("MAPPING_build",  B.w, B.h, "Cuerator: organiskais ekrānu izkārtojums — tajā būvē numurus"));
     comp("MAPPING_server", S.w, S.h, "Cuerator: kompaktais izkārtojums serveriem (ja nav vajadzīgs — atstāj tādu pašu kā build)");
     made.push("MAPPING_build " + B.w + "×" + B.h); made.push("MAPPING_server " + S.w + "×" + S.h);
     }
-    comp("MAPPING_stage",  STAGE_W, STAGE_H, "Cuerator: skatuves foto/render ar ekrāniem stage skatam");
+    // MAPPING_stage: ekrāni jau iekšā (blakus). Uzliec tos savās vietās uz skatuves bildes — 2. skripts katram numuram dublēs tieši šo.
+    var st = comp("MAPPING_stage",  STAGE_W, STAGE_H, "Cuerator: skatuves foto/render ar ekrāniem — paraugs visu numuru _stage"), tw = 0, mh = 0, si;
+    for (si = 0; si < forStage.length; si++) { tw += forStage[si].width; if (forStage[si].height > mh) mh = forStage[si].height; }
+    var sk = Math.min(STAGE_W / tw, STAGE_H / mh), sx = (STAGE_W - tw * sk) / 2;
+    for (si = 0; si < forStage.length; si++) {
+        var sl = st.layers.add(forStage[si]);
+        sl.property("Scale").setValue([sk * 100, sk * 100]);
+        sl.property("Position").setValue([sx + forStage[si].width * sk / 2, STAGE_H / 2]);
+        sx += forStage[si].width * sk;
+    }
     app.endUndoGroup();
 
     proj.save(target);
     alert("Saglabāts: PROJEKTI/AE/" + target.name +
           "\n" + made.join(" · ") + " · MAPPING_stage " + STAGE_W + "×" + STAGE_H + " · " + FPS + " fps" +
           (piez.length ? "\n\n⚠ " + piez.join("\n⚠ ") : "") +
-          "\n\nTagad: uzbūvē ekrānus, saglabā.\nNosaukumus nemaini — pēc tiem 2. skripts tos atrod.");
+          "\n\nTagad: uzbūvē ekrānus. MAPPING_stage ieliec skatuves bildi un uzliec ekrānus savās vietās — tieši tā izskatīsies visu numuru stage. Saglabā.\nNosaukumus nemaini — pēc tiem 2. skripts tos atrod.");
 })();

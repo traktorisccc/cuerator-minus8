@@ -244,3 +244,10 @@ test('0.9.7 versijas ar diviem cipariem: v3 un v04 ir viena secība', async () =
   assert.deepEqual((await scan(root, data)).cues[id.Saule].roles.build.map((f) => f.version), [14, 8, 4, 3]);
   assert.deepEqual([1, 9, 10, 104].map(names.verTag), ['v01', 'v09', 'v10', 'v104']);
 });
+
+test('0.9.8: "stage no mapping" bloks 2. un 5. AE skriptā ir vienāds', () => {
+  const dir = path.join(__dirname, '..', 'ae-scripts');
+  const block = (n) => { const m = fs.readFileSync(path.join(dir, fs.readdirSync(dir).find((f) => f.startsWith(n))), 'utf8').match(/\/\/ ---- STAGE NO MAPPING[^\n]*\n([\s\S]*?)\/\/ ---- \/STAGE NO MAPPING/); return m && m[1]; };
+  assert.ok(block('2_'));
+  assert.equal(block('5_'), block('2_'));
+});

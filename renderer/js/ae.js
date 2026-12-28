@@ -4,11 +4,11 @@ import { btn } from './dom.js';
 import { state, call, flushSave, toast, render, rescan, notify, navigate } from './app.js';
 
 /** Vienādi nosaukumi visur: Cuerator sadaļa 5, AE panelis, paziņojumi. */
-export const AE_LABELS = { 1: 'Mapping projekts', 2: 'Šova projekts', 3: 'Renderēt iezīmētās', 4: 'Komentāri → AE' };
+export const AE_LABELS = { 1: 'Mapping projekts', 2: 'Šova projekts', 3: 'Renderēt iezīmētās', 4: 'Komentāri → AE', 5: 'Atjaunot stage no mapping' };
 
 let busy = null; // solis, kas pašlaik palaists (AE skripts var gaidīt atbildi AE dialogā)
 
-/** Palaiž projekta AE skriptu (1–4). opts.cue — tikai šim numuram (4. skripts). */
+/** Palaiž projekta AE skriptu (1–5). opts.cue — tikai šim numuram (4. skripts). */
 export async function runAe(step, opts = {}) {
   if (busy) { toast('AE skripts jau darbojas — pabeidz to After Effects logā.', 'warning'); return; }
   // 0.9: projekta mapē vecs 4. skripts (līdz v3 — kļūda, noņemot izdarīto marķierus) → vispirms atjaunināt

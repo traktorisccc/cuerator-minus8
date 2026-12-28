@@ -1,4 +1,4 @@
-// Cuerator — AE panelis (ScriptUI), 2026-12-02, v3 (tās pašas pogas un nosaukumi kā Cuerator sadaļā "Tālākās darbības")
+// Cuerator — AE panelis (ScriptUI), 2026-12-28, v4 (tās pašas pogas un nosaukumi kā Cuerator sadaļā "Tālākās darbības")
 // Uzstādīšana: šo failu ieliek "/Applications/Adobe After Effects 20xx/Scripts/ScriptUI Panels/" (Cuerator to dara ar pogu
 // "Uzstādīt paneli AE") → AE izvēlnē Window → Cuerator.jsx; paneli var piedokot kā jebkuru citu.
 // Pogas palaiž ATVĒRTĀ projekta skriptus no tā mapes PROJEKTI/AE (tās pašas versijas, ko lieto Cuerator pogas).
@@ -8,7 +8,8 @@
         { step: 1, label: "\u25B6  Mapping projekts", tip: "Tukšā AE projektā izveido mapping kompozīcijas pēc projekta datiem" },
         { step: 2, label: "\u25B6  Šova projekts", tip: "Tukšā AE projektā izveido kompozīcijas katram numuram (šova projektā — tikai jaunajiem)" },
         { step: 3, label: "\u25B6  Renderēt iezīmētās", tip: "Iezīmētās kompozīcijas → Render Queue, mapes un nākamā versija" },
-        { step: 4, label: "\u25B6  Komentāri → AE", tip: "Komentāri no Cuerator → marķieri _build kompozīcijās (tavi sarkani, pasūtītāja zili)" }
+        { step: 4, label: "\u25B6  Komentāri → AE", tip: "Komentāri no Cuerator → marķieri _build kompozīcijās (tavi sarkani, pasūtītāja zili)" },
+        { step: 5, label: "\u25B6  Atjaunot stage no mapping", tip: "Numuru _stage no jauna pēc MAPPING_stage (izvēlies, kuriem; vecās paliek _vecas_stage)" }
     ];
 
     function findRoot(f) {

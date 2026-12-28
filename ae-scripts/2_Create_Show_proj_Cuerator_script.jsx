@@ -1,4 +1,4 @@
-// Cuerator 2 — galvenais (SHOW) projekts (2026-12-28, v4: vairāki ekrāni; v3: viens numurs no Cuerator pogas; ae-comps.json rīkam)
+// Cuerator 2 — galvenais (SHOW) projekts (2026-12-28, v5: _stage = MAPPING_stage kopija ar numura build; v4: vairāki ekrāni; v3: viens numurs no Cuerator pogas)
 // Kad: kad MAPPING projekts gatavs. Tukšā AE projektā (File > New Project).
 // Ko dara: 1) atrod un importē PROJEKTI/AE/<projekts>_MAPPING.aep
 //          2) izveido _MATERIALI un _RENDER ar numuru kompozīcijām <īsais>_build / _stage / _server, izmēri no mapping
@@ -9,7 +9,9 @@
 // esošo neaiztiek, pievieno tikai trūkstošo.
 // Vairāki ekrāni: katram numuram kompozīcija katram ekrānam (<īsais>_<ekrāns>; ar atsevišķu render mapping — _build_<ekrāns> un
 // _server_<ekrāns>), _stage — viena. Ekrānu pievienojot vēlāk, šis pats skripts pievieno trūkstošās kompozīcijas arī esošajiem
-// numuriem (pirms tam .aep kopija mapē _backup); esošo _stage neaiztiek — jauno ekrānu tajā ieliec ar roku.
+// numuriem (pirms tam .aep kopija mapē _backup); esošo _stage neaiztiek — tam ir 5. skripts "Atjaunot stage no mapping".
+// _stage: MAPPING_stage dublikāts, kurā MAPPING_<ekrāns> slāņiem nomainīts tikai avots uz numura build kompozīciju.
+// Tāpēc MAPPING_stage (skatuves bilde, ekrānu vietas, maskas, efekti) sakārto PIRMS šī skripta.
 // Cuerator poga "Izveidot AE comps" iestata $.global.CUERATOR_CUE = <numura id> → tikai šis numurs (atvērtajā SHOW projektā).
 // Beigās ieraksta PROJEKTI/Cuerator/ae-comps.json — kuriem numuriem AE ir kompozīcijas (rīks pēc tā maina statusu "Nav AE").
 (function () {
@@ -145,11 +147,148 @@
     }
 
     // Vai numura kompozīcija jau ir? Der arī vecais nosaukums ar kārtas numuru (010_Saule_build).
-    function hasComp(base, role) {
+    function hasComp(base, role) { return !!compFor(base, role); }
+
+    // ---- STAGE NO MAPPING (0.9.8) — šis bloks 2. un 5. skriptā ir vienāds (pārbauda test/screens.test.js) ----
+    // <īsais>_stage = MAPPING_stage dublikāts: visi slāņi, secība, transform, maskas, efekti un keyframes paliek;
+    // nomainīts tikai avots tiem slāņiem, kuros ir MAPPING_<ekrāns> → šī numura build kompozīcija (kā Alt + vilkšana).
+    function compFor(base, role) {
         var re = new RegExp("^(\\d{3}_)?" + base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "_" + role + "$", "i");
-        for (var i = 1; i <= proj.numItems; i++) { var it = proj.item(i); if (it instanceof CompItem && re.test(it.name)) return true; }
-        return false;
+        for (var i = 1; i <= proj.numItems; i++) { var it = proj.item(i); if (it instanceof CompItem && re.test(it.name)) return it; }
+        return null;
     }
+    function itemNamed(name) {
+        for (var i = 1; i <= proj.numItems; i++) { var it = proj.item(i); if (it instanceof CompItem && it.name === name) return it; }
+        return null;
+    }
+    function mapComp(role, S) {
+        var c = null, i;
+        for (i = 0; i < S.names.length && !c; i++) c = itemNamed("MAPPING_" + role + "_" + S.names[i]);
+        if (!c && (role === "build" || !S.compact)) for (i = 0; i < S.names.length && !c; i++) c = itemNamed("MAPPING_" + S.names[i]);
+        if (!c && S.first) c = itemNamed("MAPPING_" + role);
+        return c;
+    }
+    // Ekrāni vienam numuram: kurš mapping ar kuru build jānomaina
+    function stagePairs(base) {
+        var out = [], i;
+        if (EKR.length > 1) { for (i = 0; i < EKR.length; i++) out.push({ name: EKR[i].name, map: mapComp("build", EKR[i]), build: screenComp(base, "build", EKR[i]) }); }
+        else out.push({ name: "build", map: itemNamed("MAPPING_build") || (EKR.length ? mapComp("build", EKR[0]) : null),
+            build: compFor(base, "build") || (EKR.length ? screenComp(base, "build", EKR[0]) : null) });
+        return out;
+    }
+    function layerSrc(l) { try { return l.source || null; } catch (e) { return null; } }
+    function pairOf(src, pairs) {
+        if (src) for (var i = 0; i < pairs.length; i++) if ((pairs[i].map && src.id === pairs[i].map.id) || (pairs[i].build && src.id === pairs[i].build.id)) return i;
+        return -1;
+    }
+    // Kurā precomp (iekš MAPPING_stage) ir ielikts mapping? null — nekur
+    function nestedIn(c, map, depth) {
+        for (var i = 1; i <= c.numLayers; i++) {
+            var s = layerSrc(c.layer(i));
+            if (!(s instanceof CompItem)) continue;
+            if (depth > 0 && s.id === map.id) return c.name;
+            if (depth < 5 && /^MAPPING_/i.test(s.name) === false) { var r = nestedIn(s, map, depth + 1); if (r) return r; }
+        }
+        return null;
+    }
+    // Kompozīcijas "nospiedums": izkārtojums bez numura nosaukuma un garuma. Vienāds nospiedums = vienāds izkārtojums.
+    function stagePrint(c, pairs) {
+        var out = [c.width + "x" + c.height], end = c.duration - c.frameDuration * 0.5;
+        function val(v) {
+            if (v === null || v === undefined) return "";
+            if (typeof v === "number") return String(Math.round(v * 1000) / 1000);
+            if (v instanceof Array) { var a = []; for (var i = 0; i < v.length; i++) a.push(val(v[i])); return a.join(","); }
+            if (v.vertices) return val(v.vertices) + ";" + val(v.inTangents) + ";" + val(v.outTangents) + ";" + v.closed;
+            if (typeof v.text === "string") return v.text;
+            return String(v);
+        }
+        // replaceSource expressions pārraksta uz jauno slāņa nosaukumu (MAPPING_MAIN → Saule_MAIN) — tas nav izkārtojuma maiņa
+        function expr(e) {
+            for (var i = 0; i < pairs.length; i++) {
+                if (pairs[i].map) e = e.split(pairs[i].map.name).join("@E" + i);
+                if (pairs[i].build) e = e.split(pairs[i].build.name).join("@E" + i);
+            }
+            return e;
+        }
+        function walk(g, always) {
+            for (var i = 1; i <= g.numProperties; i++) {
+                var q = g.property(i);
+                try {
+                    if (!always && !q.isModified) continue;
+                    if (q.propertyType === PropertyType.PROPERTY) {
+                        var s = q.matchName + "=";
+                        if (q.numKeys) { for (var k = 1; k <= q.numKeys; k++) s += Math.round(q.keyTime(k) * 1000) + ":" + val(q.keyValue(k)) + "/"; }
+                        else if (q.expressionEnabled) s += expr(q.expression);
+                        else s += val(q.value);
+                        out.push(s);
+                    } else { out.push(q.matchName + (q.enabled === false ? " izsl." : "")); walk(q, false); }
+                } catch (e) { out.push(q.matchName + "?"); }
+            }
+        }
+        for (var j = 1; j <= c.numLayers; j++) {
+            var l = c.layer(j), s = layerSrc(l), p = pairOf(s, pairs);
+            var bits = [p >= 0 ? "E" + p : (s ? "S" + s.id : l.matchName), l.isNameSet ? l.name : "", l.enabled, l.guideLayer, l.blendingMode, l.threeDLayer, l.collapseTransformation,
+                l.motionBlur, l.adjustmentLayer, l.trackMatteType, l.parent ? l.parent.index : 0, val(l.stretch), val(l.startTime), val(l.inPoint), l.outPoint >= end ? "END" : val(l.outPoint)];
+            out.push(bits.join("|"));
+            for (var i2 = 1; i2 <= l.numProperties; i2++) {
+                var g2 = l.property(i2);
+                if (g2.matchName === "ADBE Transform Group") walk(g2, true);
+                else if (g2.isModified && g2.propertyType !== PropertyType.PROPERTY) { out.push(g2.matchName); walk(g2, false); }
+            }
+        }
+        var t = out.join("\n"), h1 = 5381, h2 = 52711;
+        for (var n = 0; n < t.length; n++) { var cc = t.charCodeAt(n); h1 = (h1 * 33 + cc) % 4294967296; h2 = (h2 * 31 + cc) % 4294967296; }
+        return h1.toString(36) + h2.toString(36);
+    }
+    // Noklusētā vieta ekrānam, kura MAPPING_stage nav: ekrāni blakus, visi kadrā
+    function slotScale(c, list) {
+        var total = 0, maxH = 0;
+        for (var i = 0; i < list.length; i++) { total += list[i].width; if (list[i].height > maxH) maxH = list[i].height; }
+        return Math.min(c.width / total, c.height / maxH);
+    }
+    function addInSlot(c, list, idx) {
+        var k = slotScale(c, list), x = 0, total = 0, i;
+        for (i = 0; i < list.length; i++) total += list[i].width;
+        x = (c.width - total * k) / 2;
+        for (i = 0; i < idx; i++) x += list[i].width * k;
+        var l = c.layers.add(list[idx]);
+        l.property("Scale").setValue([k * 100, k * 100]);
+        l.property("Position").setValue([x + list[idx].width * k / 2, c.height / 2]);
+        return l;
+    }
+    // Uztaisa vienu stage kompozīciju. warn — masīvs brīdinājumiem.
+    function makeStage(mStage, base, name, parent, dur, pairs, warn) {
+        var c = mStage.duplicate(), half = c.frameDuration * 0.5, cut = mStage.duration - half, found = [], builds = [], i, j;
+        c.name = name; c.parentFolder = parent;
+        c.duration = dur; c.workAreaStart = 0; c.workAreaDuration = dur;      // citādi work area (un renderis) paliktu 10 s
+        for (j = 1; j <= c.numLayers; j++) {
+            var l = c.layer(j), lock = l.locked, src = layerSrc(l), reach = l.outPoint >= cut;
+            if (lock) l.locked = false;
+            for (i = 0; i < pairs.length; i++) {
+                if (!pairs[i].map || !pairs[i].build || !src || src.id !== pairs[i].map.id) continue;
+                l.replaceSource(pairs[i].build, true);
+                if (!found[i] && (pairs[i].map.width !== pairs[i].build.width || pairs[i].map.height !== pairs[i].build.height))
+                    warn.push(name + ": " + pairs[i].build.name + " ir " + pairs[i].build.width + "×" + pairs[i].build.height + ", bet " + pairs[i].map.name + " " + pairs[i].map.width + "×" + pairs[i].map.height + " — vieta var nesakrist");
+                found[i] = true;
+            }
+            if (reach && l.outPoint < dur - half) {
+                try { l.outPoint = dur; } catch (eO) {}
+                if (l.outPoint < dur - half) warn.push(name + ": slānis \"" + l.name + "\" beidzas pēc " + Math.round(l.outPoint) + " s (numurs " + Math.round(dur) + " s)");
+            }
+            if (lock) l.locked = true;
+        }
+        for (i = 0; i < pairs.length; i++) if (pairs[i].build) builds.push(pairs[i].build);
+        for (i = 0; i < pairs.length; i++) {
+            if (found[i] || !pairs[i].build) continue;
+            var inPre = pairs[i].map ? nestedIn(mStage, pairs[i].map, 0) : null;
+            if (inPre) { warn.push(name + ": ekrāns " + pairs[i].name + " ir iekš \"" + inPre + "\", nevis tieši MAPPING_stage — tur tas nav nomainīts"); continue; }
+            for (j = 0; j < builds.length; j++) if (builds[j].id === pairs[i].build.id) addInSlot(c, builds, j);
+            warn.push(name + ": MAPPING_stage nav slāņa " + (pairs[i].map ? pairs[i].map.name : pairs[i].name) + " — ekrāns pielikts pa virsu noklusētā vietā");
+        }
+        c.comment = "Cuerator: " + base + " / stage #" + stagePrint(c, pairs);
+        return c;
+    }
+    // ---- /STAGE NO MAPPING ----
 
     var MULTI = EKR.length > 1;
     // Vai numuram ir visas ekrānu kompozīcijas? (vairāki ekrāni)
@@ -178,13 +317,6 @@
     app.beginUndoGroup("Cuerator 2 show projekts");
 
     // 1) MAPPING
-    function mapComp(role, S) {
-        var c = null, i;
-        for (i = 0; i < S.names.length && !c; i++) c = findItem("MAPPING_" + role + "_" + S.names[i], CompItem);
-        if (!c && (role === "build" || !S.compact)) for (i = 0; i < S.names.length && !c; i++) c = findItem("MAPPING_" + S.names[i], CompItem);
-        if (!c && S.first) c = findItem("MAPPING_" + role, CompItem);
-        return c;
-    }
     var haveMap = MULTI ? !!findItem("MAPPING_stage", CompItem) : false;
     var mBuild = MULTI ? (haveMap ? mapComp("build", EKR[0]) : null) : findItem("MAPPING_build", CompItem);
     if (!mBuild && !haveMap) {
@@ -231,6 +363,12 @@
         catch (e) { log.push("PNG " + maps[m].name + " neizdevās"); }
     }
 
+    var warn = [];
+    function stageFor(base, parent) {
+        var pairs = stagePairs(base), d = 0;
+        for (var i = 0; i < pairs.length; i++) if (pairs[i].build && pairs[i].build.duration > d) d = pairs[i].build.duration;
+        return makeStage(mStage, base, base + "_stage", parent, d, pairs, warn);
+    }
     // Vairāki ekrāni: trūkstošās kompozīcijas vienam numuram. mk(piedēklis, izmēru avots) — tā pati comp(), kas vienam ekrānam.
     function addScreens(base, miss, mk, hadStage) {
         var added = [], i, S;
@@ -248,18 +386,8 @@
             cs.layers.add(screenComp(base, "build", S));     // kompaktam mappingam: ekrānus pārliek šeit
             added.push(cs.name);
         }
-        if (hadStage) { log.push(base + " — pievienots: " + added.join(", ") + ". " + base + "_stage neaiztikts: jauno ekrānu ieliec tajā ar roku."); return; }
-        // viena stage kompozīcija ar visiem ekrāniem blakus — tos ar corner pin uzliek uz skatuves virsmām
-        var st = mk("stage", mStage), builds = [], total = 0, maxH = 0;
-        for (i = 0; i < EKR.length; i++) { var c = screenComp(base, "build", EKR[i]); builds.push(c); total += c.width; if (c.height > maxH) maxH = c.height; }
-        var k = Math.min(st.width / total, st.height / maxH), x = (st.width - total * k) / 2;
-        for (i = 0; i < builds.length; i++) {
-            var l = st.layers.add(builds[i]);
-            l.property("Scale").setValue([k * 100, k * 100]);
-            l.property("Position").setValue([x + builds[i].width * k / 2, st.height / 2]);
-            x += builds[i].width * k;
-        }
-        st.layers.add(mStage).moveToEnd();
+        if (hadStage) { log.push(base + " — pievienots: " + added.join(", ") + ". " + base + "_stage neaiztikts: ieliec jauno ekrānu MAPPING_stage un palaid 5. skriptu \"Atjaunot stage no mapping\"."); return; }
+        var st = stageFor(base, screenComp(base, "build", EKR[0]).parentFolder);
         log.push(base + " — izveidots: " + added.join(", ") + ", " + st.name);
     }
 
@@ -285,12 +413,10 @@
             c.parentFolder = fR; c.comment = "Cuerator: " + N.isais + " / " + role; return c;
         }
         if (MULTI) { addScreens(base, miss, comp, hasComp(base, "stage")); continue; }
-        var cBuild = comp("build", mBuild), cServer = comp("server", mServer), cStage = comp("stage", mStage);
+        var cBuild = comp("build", mBuild), cServer = comp("server", mServer);
         var g = cBuild.layers.add(mBuild); g.guideLayer = true;
         cServer.layers.add(cBuild);                        // kompaktam mappingam: ekrānus pārliek šeit
-        var l = cStage.layers.add(cBuild);                 // šeit corner pin uz skatuves virsmām
-        var sc = Math.min(cStage.width / cBuild.width, cStage.height / cBuild.height) * 100; l.property("Scale").setValue([sc, sc]);
-        cStage.layers.add(mStage).moveToEnd();
+        if (!hasComp(base, "stage")) stageFor(base, fR);
         log.push(base + " — izveidots (" + mBuild.width + "×" + mBuild.height + ")");
     }
     app.endUndoGroup();
@@ -316,6 +442,8 @@
         }
     } catch (eW) { log.push("ae-comps.json neizdevās: " + eW.message); }
 
-    if (ONLY) { alert("Cuerator: " + (jauni ? NUMURI[0].isais + " — kompozīcijas izveidotas" + (MULTI ? " (" + EKR.length + " ekrāni + _stage)." : " (_build / _server / _stage).") : NUMURI[0].isais + " — kompozīcijas jau bija.") + (proj.file ? "\nSaglabā projektu (⌘S)." : "")); return; }
-    alert("Cuerator 2 — jauni numuri: " + jauni + "\n" + log.join("\n") + "\n\nRenderēšanai: 3_Render_Cuerator_script.jsx");
+    // vienādi brīdinājumi visiem numuriem → rāda pirmos
+    var wtxt = warn.length ? "\n\n⚠ " + warn.slice(0, 6).join("\n⚠ ") + (warn.length > 6 ? "\n… un vēl " + (warn.length - 6) : "") : "";
+    if (ONLY) { alert("Cuerator: " + (jauni ? NUMURI[0].isais + " — kompozīcijas izveidotas" + (MULTI ? " (" + EKR.length + " ekrāni + _stage)." : " (_build / _server / _stage).") : NUMURI[0].isais + " — kompozīcijas jau bija.") + (proj.file ? "\nSaglabā projektu (⌘S)." : "") + wtxt); return; }
+    alert("Cuerator 2 — jauni numuri: " + jauni + "\n" + log.join("\n") + wtxt + "\n\nRenderēšanai: 3_Render_Cuerator_script.jsx");
 })();
