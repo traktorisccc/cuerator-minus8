@@ -1,5 +1,5 @@
 // Numura saturs — vienāds izvērstajā rindā un atsevišķā numura lapā.
-import { h, icon, badge, btn, field, folderBtn, fmtDur, fmtDate, fmtSize, debounce } from '../dom.js';
+import { ver, h, icon, badge, btn, field, folderBtn, fmtDur, fmtDate, fmtSize, debounce } from '../dom.js';
 import { state, requestRender, call, saveSoon, flushSave, render, rescan, navigate, toast, dropReport, isClient, isWeb, clientStatus } from '../app.js';
 import { videoPlayer, audioPlayer } from '../player.js';
 import { openLightbox } from '../lightbox.js';
@@ -128,7 +128,7 @@ function shownFile(id, role) {
 }
 
 function verLabel(f, list) {
-  return f.versionExplicit || list.length > 1 ? `v${f.version}` : 'v1';
+  return f.versionExplicit || list.length > 1 ? `${ver(f.version)}` : ver(1);
 }
 
 function versionMenu(id, role) {
@@ -189,10 +189,10 @@ function newerNotices(id) {
   const dismissed = state.ui.dismissed || {};
   return Object.entries(s.newer).filter(([role, f]) => !dismissed[`${id}:${role}:${f.rel}`]).map(([role, f]) => h('div', { class: 'notice', role: 'status' },
     badge(roleLabel(role), 'accent'),
-    h('span', null, `Ir jaunāka versija (v${f.version}). Apstiprinātā ir v${s.active[role].version}. Izmantot jaunāko?`),
+    h('span', null, `Ir jaunāka versija (${ver(f.version)}). Apstiprinātā ir ${ver(s.active[role].version)}. Izmantot jaunāko?`),
     h('span', { style: { flex: 1 } }),
-    btn(`Izmantot v${f.version}`, () => { c.final[role] = f.origRel || f.rel; saveSoon(); rescan(); }, { size: 'sm' }),
-    btn(`Paturēt v${s.active[role].version}`, () => { state.ui.dismissed = { ...dismissed, [`${id}:${role}:${f.rel}`]: true }; render(); }, { size: 'sm', kind: 'ghost' })));
+    btn(`Izmantot ${ver(f.version)}`, () => { c.final[role] = f.origRel || f.rel; saveSoon(); rescan(); }, { size: 'sm' }),
+    btn(`Paturēt ${ver(s.active[role].version)}`, () => { state.ui.dismissed = { ...dismissed, [`${id}:${role}:${f.rel}`]: true }; render(); }, { size: 'sm', kind: 'ghost' })));
 }
 
 function emptyRole(role, id, screen = null) {
@@ -200,7 +200,7 @@ function emptyRole(role, id, screen = null) {
   const dir = { build: 'RENDER/BUILD', stage: 'RENDER/STAGE', server: 'RENDER/SERVERIEM' }[role];
   return h('div', { class: 'empty empty--row' },
     h('span', null, `Vēl nav ${role} renderu (${dir}, nosaukums `),
-    h('span', { class: 'ui-tc' }, `${fileBase(c.shortName, role, screen)}_v1`), ').');
+    h('span', { class: 'ui-tc' }, `${fileBase(c.shortName, role, screen)}_v01`), ').');
 }
 
 /** 0.9.7: kura ekrāna build rāda numura skatā (izvēle paliek, pārejot starp numuriem). Klientam — vienmēr pirmais. */
@@ -218,7 +218,7 @@ function screenTabs(id, cur) {
     h('div', { class: 'row-gap', role: 'group', 'aria-label': 'Ekrāns' }, set.list.map((x) => h('button', {
       class: `ui-btn ui-btn--sm screen-tab ${odd.has(x.key) ? 'is-odd' : ''}`, type: 'button', 'aria-pressed': String(x.screen.id === cur.id),
       onClick: (e) => { e.stopPropagation(); state.ui.screen = x.screen.id; render(); },
-    }, x.screen.name, h('span', { class: 'ui-tc' }, x.file ? `v${x.file.version}` : '—')))),
+    }, x.screen.name, h('span', { class: 'ui-tc' }, x.file ? `${ver(x.file.version)}` : '—')))),
     txt ? h('span', { class: 'small', style: { color: 'var(--warning)' } }, `Ekrānu komplekts nesakrīt: ${txt}.`) : null);
 }
 
@@ -231,7 +231,7 @@ function videoRole(id, role, players) {
   const f = shownFile(id, key);
   const fps = state.data.tech.fps || 25;
   const cv = isClient();
-  const header = cv ? h('div', { class: 'row-gap' }, h('span', { style: { fontWeight: 600 } }, isClient() ? roleLabel(role).split(' ')[0] : roleLabel(key)), f ? h('span', { class: 'ui-tc ui-muted' }, `v${f.version}`) : null) : h('div', { class: 'row-gap' },
+  const header = cv ? h('div', { class: 'row-gap' }, h('span', { style: { fontWeight: 600 } }, isClient() ? roleLabel(role).split(' ')[0] : roleLabel(key)), f ? h('span', { class: 'ui-tc ui-muted' }, `${ver(f.version)}`) : null) : h('div', { class: 'row-gap' },
     h('span', { style: { fontWeight: 600 } }, roleLabel(key)),
     f ? h('span', { class: 'ui-tc ui-muted ellipsis', title: f.rel }, f.name) : null,
     f && f.alpha ? badge('alpha', 'accent') : null,
@@ -334,8 +334,8 @@ export function serverNowBadge(id, active, screen = null) {
   if (!now) return active ? badge('Nav nodots operatoram', '') : null;
   const d = new Date(now.deliveredAt);
   const date = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.`;
-  if (active && now.source !== (active.origRel || active.rel)) return badge(`${active.final ? 'Gala' : 'Jaunākā'} v${active.version}, serverī v${now.version} — nav nodots`, 'warning');
-  return badge(`Serverī: v${now.version} (nodots ${date})`, 'success');
+  if (active && now.source !== (active.origRel || active.rel)) return badge(`${active.final ? 'Gala' : 'Jaunākā'} ${ver(active.version)}, serverī ${ver(now.version)} — nav nodots`, 'warning');
+  return badge(`Serverī: ${ver(now.version)} (nodots ${date})`, 'success');
 }
 
 function kv(k, v, warn) {

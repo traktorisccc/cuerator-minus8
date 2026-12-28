@@ -889,7 +889,7 @@ async function run(root, data, opts) {
   const n = plan.length + imgPlan.length;
   let i = 0;
   for (const w of plan) {
-    onProgress({ phase: 'web', name: `${data.cues[w.cue].title} · ${w.role} v${w.version}`, i: i++, n });
+    onProgress({ phase: 'web', name: `${data.cues[w.cue].title} · ${w.role} ${require('./names').verTag(w.version)}`, i: i++, n });
     await opts.makeWebCopy(w.src, w.abs);
   }
   const warnings = [];

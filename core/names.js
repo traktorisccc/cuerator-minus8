@@ -116,6 +116,9 @@ function parseRenderName(fileName, cues) {
   };
 }
 
+/** Versija nosaukumā — vismaz divi cipari (-8 lēmums 2026-12-28): v04, v14. Lasot der arī v4 — tā pati versija. */
+const verTag = (n) => `v${String(n).padStart(2, '0')}`;
+
 /** Kompozīcijas/faila bāzes nosaukums: Saule_build (numura nav — 2026-12-01). */
 function compName(shortName, role) {
   return `${shortName}_${role}`;
@@ -140,6 +143,6 @@ function audioVersion(stem) {
 const audioRoleKey = (r) => { const s = String(r || '').replace(/^audio-/, ''); return s === 'click' ? 'click' : ['master', 'minus', 'ref'].includes(s) ? `audio-${s}` : 'audio'; };
 
 module.exports = {
-  audioVersion, audioRoleKey, EXT, fileKind, stripDiacritics, normKey, toShortName, uniqueShortName, safeFolderName,
+  verTag, audioVersion, audioRoleKey, EXT, fileKind, stripDiacritics, normKey, toShortName, uniqueShortName, safeFolderName,
   parseVersion, audioSubrole, matchCue, parseRenderName, compName, pad,
 };

@@ -1,6 +1,7 @@
 // 0.9.7: ekrāni saskarnē. Dati un likumi — sk. core/screens.js. Pirmā ekrāna lomas ir "build" / "server" (kā vienam ekrānam),
 // pārējo — "build@<id>" / "server@<id>"; stage — viena. Tāpēc viss, kas rāda "build", vairāku ekrānu projektā rāda pirmo ekrānu.
 import { state } from './app.js';
+import { ver } from './dom.js';
 
 const ROLE_LABEL = {
   'audio-master': 'Audio master', 'audio-minus': 'Minus', click: 'Click', 'audio-ref': 'Ref', audio: 'Audio',
@@ -50,7 +51,7 @@ export function screenSet(cueScan, role) {
 }
 export function setText(set) {
   const parts = [];
-  if (set.behind.length) parts.push(`${set.behind.map((x) => `${x.screen.name} ir v${x.file.version}`).join(', ')}, jaunākā ir v${set.top}`);
+  if (set.behind.length) parts.push(`${set.behind.map((x) => `${x.screen.name} ir ${ver(x.file.version)}`).join(', ')}, jaunākā ir ${ver(set.top)}`);
   if (set.missing.length) parts.push(`nav faila: ${set.missing.map((x) => x.screen.name).join(', ')}`);
   return parts.join('; ');
 }

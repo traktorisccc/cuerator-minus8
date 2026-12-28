@@ -1,13 +1,13 @@
-// Cuerator 3 — renderēt jaunu versiju (2026-12-28, v7: vairāki ekrāni ar kopīgu versiju; v6: versija ņem vērā arī nodotos failus)
+// Cuerator 3 — renderēt jaunu versiju (2026-12-28, v7: vairāki ekrāni ar kopīgu versiju, versijas ar diviem cipariem (v04); v6: versija ņem vērā arī nodotos failus)
 // Palaiž KATRU REIZI, kad gribi renderēt: Project panelī iezīmē VIENU vai vairākas kompozīcijas (…_build / …_stage / …_server)
 // (ja nekas nav iezīmēts — ņem atvērto kompozīciju)
 // un palaid skriptu. Tas Render Queue pievieno ierakstus ar pareizu mapi, nākamo versijas numuru un iestatījumiem.
 // Pēc tam vienkārši spied Render.  Ērtībai var piešķirt savu taustiņu kombināciju (sk. piezīmi lejā).
-// Faili bez kārtas numura: Saule_build_v3.mp4. Vecās kompozīcijas ar numuru (010_Saule_build) arī der —
-// numurs failā netiek likts, un versiju secība turpinās no vecajiem failiem (010_Saule_build_v7 → Saule_build_v8).
+// Faili bez kārtas numura: Saule_build_v03.mp4. Vecās kompozīcijas ar numuru (010_Saule_build) arī der —
+// numurs failā netiek likts, un versiju secība turpinās no vecajiem failiem (010_Saule_build_v7 → Saule_build_v08).
 // Vairāki ekrāni (Cuerator → Ekrāni): visi numura ekrāni vienā reizē saņem VIENU versiju. Ekrānam bez atsevišķa render mapping
 // kompozīcija ir viena (Saule_MAIN) → skripts jautā: preview (RENDER/BUILD), servera fails (RENDER/SERVERIEM) vai abi.
-// Vienam numuram versijas numurs preview un serverim ir kopīgs: Saule_MAIN_v4.mp4 un Saule_MAIN_v4.mov vienmēr ir tas pats saturs.
+// Vienam numuram versijas numurs preview un serverim ir kopīgs: Saule_MAIN_v04.mp4 un Saule_MAIN_v04.mov vienmēr ir tas pats saturs.
 // Ja iezīmēti ne visi ekrāni — jautā, vai pievienot pārējos.
 (function () {
     // ---- IESTATĪJUMI ----
@@ -345,7 +345,7 @@
 
         // faila vārds pēdējais (veidne var nomainīt paplašinājumu)
         var ext = (om.file && om.file.name.match(/\.[^.]+$/)) ? om.file.name.match(/\.[^.]+$/)[0] : ".mov";
-        var outName = P.outBase + (P.alpha && r === "server" ? "_" + ALFA_VARDS : "") + "_v" + v;
+        var outName = P.outBase + (P.alpha && r === "server" ? "_" + ALFA_VARDS : "") + "_v" + (v < 10 ? "0" : "") + v;   // v04, v14; vecie v3 skaitās tajā pašā secībā
         om.file = new File(dir.fsName + "/" + outName + ext);
         log.push(outName + (P.variant ? "  ← variants \"" + P.variant + "\"" : "") + " → " + MAPES[r] + (note.length ? "  (" + note.join(", ") + ")" : ""));
         // žurnāls rīkam: kura kompozīcija (variants) deva kuru versiju

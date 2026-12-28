@@ -215,7 +215,7 @@
         var it2 = add[a], fps = it2.c.fps || fpsProj, tIn = it2.c.tcIn / fps;
         try {
             var who = (D.authors && D.authors[it2.c.author]) || it2.c.author; // 0.9.5: vārds no project.json "authors"
-            var mv = new MarkerValue(it2.c.text + "\n— " + who + " · " + (it2.c.role || "") + " v" + (it2.c.version || 1) + "\n" + ATZIME + it2.c.id);
+            var mv = new MarkerValue(it2.c.text + "\n— " + who + " · " + (it2.c.role || "") + " v" + ((it2.c.version || 1) < 10 ? "0" : "") + (it2.c.version || 1) + "\n" + ATZIME + it2.c.id);
             if (it2.c.tcOut != null && it2.c.tcOut > it2.c.tcIn) mv.duration = (it2.c.tcOut - it2.c.tcIn) / fps;
             var isClient = it2.c.authorRole === "client" || /^(klients?|client)/i.test(String(it2.c.author || ""));
             try { mv.label = isClient ? KRASA_KLIENTS : KRASA; } catch (eLab) {}

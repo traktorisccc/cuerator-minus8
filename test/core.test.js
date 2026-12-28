@@ -214,13 +214,13 @@ test('0.5: nodošana — pārvieto uz NODOTS, versijas turpinās, atsaukt, gala 
   fs.writeFileSync(path.join(srv, 'Jura_server_alpha_v2.mov'), 'b');
   let s = await scan(root, data);
   let pl = await D.plan(root, data, s.cues, []);
-  assert.deepEqual(pl.rows.map((r) => r.name), ['001_saule_v1.mov', '002_jura_alpha_v2.mov']);
+  assert.deepEqual(pl.rows.map((r) => r.name), ['001_saule_v01.mov', '002_jura_alpha_v02.mov']);
   assert.ok(pl.rows.every((r) => r.select && r.change === 'jauns'));
   assert.ok(pl.rows[0].tech && 'codec' in pl.rows[0].tech);
   const ids = P.activeOrder(data);
   const r1 = await D.create(root, data, s.cues, ids, { note: 'pirmā' });
   assert.match(r1.folder, /^RENDER\/SERVERIEM\/NODOTS\/Nodosana_nodots_01_\d{4}-\d{2}-\d{2}$/);
-  assert.equal(fs.readFileSync(path.join(root, r1.folder, '001_saule_v1.mov'), 'utf8'), 'a'); // pārvietots, saturs tas pats
+  assert.equal(fs.readFileSync(path.join(root, r1.folder, '001_saule_v01.mov'), 'utf8'), 'a'); // pārvietots, saturs tas pats
   assert.ok(!fs.existsSync(path.join(srv, 'Saule_server_v1.mov'))); // SERVERIEM vairs nav
   assert.ok(fs.existsSync(path.join(root, r1.folder, 'izmainas.txt')));
   assert.ok(fs.existsSync(path.join(root, r1.folder, 'cue_sheet.csv')));
@@ -252,10 +252,10 @@ test('0.5: nodošana — pārvieto uz NODOTS, versijas turpinās, atsaukt, gala 
   assert.match(r2.changesText, /PĀRNUMURĒTI/);
   const jura = r2.items.find((x) => x.cue === ids[1]);
   assert.ok(['clone', 'move-from'].includes(jura.op)); // APFS — klons; citur (exFAT, šī testa disks) — pārvieto
-  assert.ok(fs.existsSync(path.join(root, r2.folder, '002_saule_v2.mov')));
+  assert.ok(fs.existsSync(path.join(root, r2.folder, '002_saule_v02.mov')));
   list = await D.listDeliveries(root, data);
   const now = D.serverNow(list);
-  assert.equal(now[ids[0]].file, '002_saule_v2.mov');
+  assert.equal(now[ids[0]].file, '002_saule_v02.mov');
   s = await scan(root, data);
   assert.equal(s.cues[ids[0]].roles.server.length, 2); // v1 (01. mapē) + v2 (02. mapē)
   assert.equal(s.cues[ids[1]].roles.server.length, 1); // klons/pārvietotais netiek skaitīts divreiz
@@ -264,7 +264,7 @@ test('0.5: nodošana — pārvieto uz NODOTS, versijas turpinās, atsaukt, gala 
   assert.equal(prep.problems.length, 0);
   await D.undoApply(root, data, prep);
   assert.equal(fs.readFileSync(path.join(srv, 'Saule_server_v2.mov'), 'utf8'), 'c');
-  if (jura.op === 'move-from') assert.ok(fs.existsSync(path.join(root, r1.folder, '002_jura_alpha_v2.mov')));
+  if (jura.op === 'move-from') assert.ok(fs.existsSync(path.join(root, r1.folder, '002_jura_alpha_v02.mov')));
   fs.rmSync(prep.dirAbs, { recursive: true }); // (lietotnē — uz miskasti)
   list = await D.listDeliveries(root, data);
   assert.equal(list.length, 1);
@@ -272,7 +272,7 @@ test('0.5: nodošana — pārvieto uz NODOTS, versijas turpinās, atsaukt, gala 
   s = await scan(root, data);
   const g = await D.createGala(root, data, s.cues);
   assert.match(g.folder, /^RENDER\/SERVERIEM\/GALA_Nodosana_\d{4}-\d{2}-\d{2}$/);
-  assert.deepEqual(g.items.map((x) => x.file).sort(), ['001_jura_alpha_v2.mov', '002_saule_v1.mov']);
+  assert.deepEqual(g.items.map((x) => x.file).sort(), ['001_jura_alpha_v02.mov', '002_saule_v01.mov']);
   s = await scan(root, data);
   assert.equal(s.cues[ids[1]].roles.server.length, 1);
   const cl = await D.galaCleanupCandidates(root, data);
@@ -280,7 +280,7 @@ test('0.5: nodošana — pārvieto uz NODOTS, versijas turpinās, atsaukt, gala 
   // manuāla atzīmēšana — faili paliek vietā
   const r3 = await D.create(root, data, s.cues, [ids[0]], { method: 'manual' });
   assert.ok(fs.existsSync(path.join(srv, 'Saule_server_v2.mov')));
-  assert.ok(!fs.existsSync(path.join(root, r3.folder, '002_saule_v2.mov')));
+  assert.ok(!fs.existsSync(path.join(root, r3.folder, '002_saule_v02.mov')));
 });
 
 test('0.5: DXV alfa — kadru tags apgrieztā secībā (5TXD / 1TXD)', async () => {

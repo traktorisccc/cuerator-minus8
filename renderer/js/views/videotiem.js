@@ -1,7 +1,7 @@
 // Videotiem: nodošana mediju servera operatoram + "Serverī tagad" + gala komplekts + nodošanu žurnāls.
 // 0.5: nododamos server failus rīks pārvieto uz RENDER/SERVERIEM/NODOTS/<Projekts>_nodots_<NN>_<datums>/
 // (numurēti) — SERVERIEM paliek tikai vēl nenodotie renderi. Darba faili (AE, audio, build/stage) netiek aiztikti.
-import { h, icon, badge, btn, fmtSize } from '../dom.js';
+import { ver, h, icon, badge, btn, fmtSize } from '../dom.js';
 import { state, call, render, rescan, toast, flushSave, navigate } from '../app.js';
 import { isMulti, screenList, roleKey } from '../screens.js';
 
@@ -102,7 +102,7 @@ export function renderVideotiem() {
   return h('div', { class: 'container container--wide stack-8' },
     h('div', { class: 'stack-1' },
       h('h1', { class: 'heading' }, 'Videotiem'),
-      h('p', { class: 'ui-muted', style: { margin: 0 } }, 'Nodošana mediju servera operatoram. Rīks pārbauda failus un pārvieto nododamos uz jaunu mapi RENDER/SERVERIEM/NODOTS/ (numurēti: 001_saule_v4.mov) ar izmainas.txt un cue sheet. SERVERIEM paliek tikai vēl nenodotie renderi. AE, audio, build un stage faili netiek aiztikti.')),
+      h('p', { class: 'ui-muted', style: { margin: 0 } }, 'Nodošana mediju servera operatoram. Rīks pārbauda failus un pārvieto nododamos uz jaunu mapi RENDER/SERVERIEM/NODOTS/ (numurēti: 001_saule_v04.mov) ar izmainas.txt un cue sheet. SERVERIEM paliek tikai vēl nenodotie renderi. AE, audio, build un stage faili netiek aiztikti.')),
     ui.result ? resultBlock(ui) : null,
     deliverBlock(ui),
     nowBlock(ui),
@@ -166,7 +166,7 @@ function deliverBlock(ui) {
             r.file ? h('span', { class: 'ui-muted small ellipsis', title: r.file.rel }, `${r.file.final ? '★ ' : ''}${r.file.name}${r.file.delivered ? ` · jau mapē ${r.file.delivered}` : ''}`) : null,
             techLine(r.tech)),
           h('span', { class: 'stack-0' },
-            r.prev ? h('span', { class: 'ui-tc small' }, `v${r.prev.version}${r.prev.number !== r.nr ? ` (${r.prev.number})` : ''}`) : h('span', { class: 'ui-muted small' }, 'nav'),
+            r.prev ? h('span', { class: 'ui-tc small' }, `${ver(r.prev.version)}${r.prev.number !== r.nr ? ` (${r.prev.number})` : ''}`) : h('span', { class: 'ui-muted small' }, 'nav'),
             cl ? badge(cl, ct) : r.file ? h('span', { class: 'ui-muted small' }, 'aktuāls') : null),
           h('span', { class: 'dl-checks' },
             !r.file ? r.checks.map((c) => badge(c.text, LEVEL[c.level]))
@@ -248,7 +248,7 @@ function nowBlock() {
         const nr = String(i + 1).padStart(3, '0');
         let st;
         if (!n) st = act ? badge('Nav nodots', 'danger') : h('span', { class: 'ui-muted small' }, 'nav server faila');
-        else if (act && (act.origRel || act.rel) !== n.source) st = badge(`${act.final ? 'Gala' : 'Jaunākā'} v${act.version} — nav nodota`, 'warning');
+        else if (act && (act.origRel || act.rel) !== n.source) st = badge(`${act.final ? 'Gala' : 'Jaunākā'} ${ver(act.version)} — nav nodota`, 'warning');
         else if (n.number !== nr) st = badge(`Numurs mainījies: ${n.number} → ${nr}`, 'warning');
         else st = badge('Aktuāls', 'success');
         return h('div', { class: 'dl-row', style: { gridTemplateColumns: cols } },

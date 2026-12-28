@@ -128,15 +128,15 @@ test('0.9.7 ekrāni: nodošana — rinda katram ekrānam, ★ vai lielākā vers
   let sc = (await scan(root, d)).cues;
   const pl = await delivery.plan(root, d, sc, []);
   assert.deepEqual(pl.rows.map((r) => [r.key, r.name]), [
-    [id.Saule, '001_saule_MAIN_v4.mov'], [`${id.Saule}@e2`, '001_saule_LEFT_v3.mov'],
-    [id.Jura, '002_jura_MAIN_v2.mov'], [`${id.Jura}@e2`, '002_jura_LEFT_v1.mov'],
+    [id.Saule, '001_saule_MAIN_v04.mov'], [`${id.Saule}@e2`, '001_saule_LEFT_v03.mov'],
+    [id.Jura, '002_jura_MAIN_v02.mov'], [`${id.Jura}@e2`, '002_jura_LEFT_v01.mov'],
   ]);
   const warn = (i) => pl.rows[i].checks.some((c) => /Komplekts nesakrīt/.test(c.text));
   assert.equal(warn(1), false, '★ ir apzināta izvēle');
   assert.equal(warn(3), true, 'LEFT v1, MAIN v2');
   const r = await delivery.create(root, d, sc, [id.Saule, `${id.Saule}@e2`]);
   const dir = path.join(root, r.folder);
-  assert.ok(fs.existsSync(path.join(dir, '001_saule_MAIN_v4.mov')) && fs.existsSync(path.join(dir, '001_saule_LEFT_v3.mov')));
+  assert.ok(fs.existsSync(path.join(dir, '001_saule_MAIN_v04.mov')) && fs.existsSync(path.join(dir, '001_saule_LEFT_v03.mov')));
   const csv = fs.readFileSync(path.join(dir, 'cue_sheet.csv'), 'utf8').split('\r\n');
   assert.match(csv[0], /Izpildītājs;Ekrāns;Fails/);
   assert.equal(csv.filter((l) => l.startsWith('001;')).length, 2);
@@ -154,7 +154,7 @@ test('0.9.7 ekrāni: nodošana — rinda katram ekrānam, ★ vai lielākā vers
   const pl3 = await delivery.plan(root, less, (await scan(root, less)).cues, deliv);
   assert.deepEqual(pl3.removed.map((x) => x.title), ['Saule · LEFT']);
   const gala = await delivery.createGala(root, d, sc);
-  assert.deepEqual(gala.items.map((x) => x.file), ['001_saule_MAIN_v4.mov', '001_saule_LEFT_v3.mov']);
+  assert.deepEqual(gala.items.map((x) => x.file), ['001_saule_MAIN_v04.mov', '001_saule_LEFT_v03.mov']);
   assert.deepEqual(gala.missing, ['Jūra · MAIN', 'Jūra · LEFT']);
   if (!gala.moved) {
     await delivery.undoApply(root, d, await delivery.undoPrepare(root, d));
@@ -236,4 +236,11 @@ test('0.9.7 ekrāni: saskarnes likumi (renderer/js/screen-rules.js) sakrīt ar c
     assert.equal(R.toFileName(n), S.toFileName(n), n);
     for (const x of [n, S.toFileName(n)]) assert.equal(R.checkFileName(x, D, 'e9'), S.checkFileName(x, D, 'e9'), x);
   }
+});
+
+test('0.9.7 versijas ar diviem cipariem: v3 un v04 ir viena secība', async () => {
+  const { root, data, id } = await project('1. Saule');
+  for (const f of ['Saule_build_v3.mp4', 'Saule_build_v04.mp4', 'Saule_build_v14.mp4', 'Saule_build_v08.mp4']) put(root, `RENDER/BUILD/${f}`);
+  assert.deepEqual((await scan(root, data)).cues[id.Saule].roles.build.map((f) => f.version), [14, 8, 4, 3]);
+  assert.deepEqual([1, 9, 10, 104].map(names.verTag), ['v01', 'v09', 'v10', 'v104']);
 });

@@ -610,7 +610,7 @@ function screensBlock(d, res) {
       if (err) { toast(err, 'danger'); e.target.value = s.fileName; return; }
       saveSoon(); rescan(); render();
     } });
-    const names = L.compact ? [`${fileBase(firstCue, 'build', L)}_v1`, `${fileBase(firstCue, 'server', L)}_v1`] : [`${fileBase(firstCue, 'build', L)}_v1`];
+    const names = L.compact ? [`${fileBase(firstCue, 'build', L)}_v01`, `${fileBase(firstCue, 'server', L)}_v01`] : [`${fileBase(firstCue, 'build', L)}_v01`];
     return h('div', { class: 'screen-card', 'data-screen': s.id },
       h('span', { class: 'ui-tc ui-muted screen-card__nr' }, String(i + 1)),
       h('div', { class: 'stack-3', style: { flex: 1, minWidth: 0 } },

@@ -7,7 +7,7 @@
 // (visi publicētie projekti; pasākums pirms 30+ dienām — sarkana rinda ar atgādinājumu; automātiski neko nedzēš).
 // Komentārus te nerāda — tie ir pie numuriem. Klienta komentārus rīks ievelk pats: atverot projektu, atgriežoties
 // rīka logā un ik pēc 5 min (viens mazs pieprasījums; bez interneta — klusē).
-import { h, btn, badge, fmtDateTime, fmtDay, fmtSize } from './dom.js';
+import { ver, h, btn, badge, fmtDateTime, fmtDay, fmtSize } from './dom.js';
 import { state, call, render, requestRender, toast, notify, saveSoon, flushSave, navigate, setClientView, isWeb, openSettings } from './app.js';
 import { loadComments, newItems, newSummary } from './comments.js';
 import { cueNumbers } from './views/cue.js';
@@ -128,8 +128,8 @@ function staleList() {
       const f = s.active[role];
       if (!f) continue;
       const v = f.version || 1;
-      if (!seen || seen[role] == null) parts.push(`${role} v${v} — klients vēl neredz`);
-      else if (v !== seen[role]) parts.push(`${role} v${v} — klients redz v${seen[role]}`);
+      if (!seen || seen[role] == null) parts.push(`${role} ${ver(v)} — klients vēl neredz`);
+      else if (v !== seen[role]) parts.push(`${role} ${ver(v)} — klients redz ${ver(seen[role])}`);
     }
     if (parts.length) out.push({ nr: map[id], title: state.data.cues[id].title, text: parts.join(' · ') });
   }

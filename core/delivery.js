@@ -2,7 +2,7 @@
 // Nodošana mediju servera operatoram (cilne "Videotiem").
 // 0.5 (autora lēmums 2026-12-01): nododamos server failus rīks PĀRVIETO (tajā pašā diskā — tikai pārsaukšana)
 // no RENDER/SERVERIEM uz RENDER/SERVERIEM/NODOTS/<Projekts>_nodots_<NN>_<GGGG-MM-DD>/ un tur nosauc numurēti
-// (001_saule_v4.mov). SERVERIEM paliek tikai vēl nenodotie renderi. Jau nodotu failu (piem. pārnumurētu) nodod
+// (001_saule_v04.mov). SERVERIEM paliek tikai vēl nenodotie renderi. Jau nodotu failu (piem. pārnumurētu) nodod
 // vēlreiz ar APFS klonu (bez vietas); ja disks klonēt nevar (exFAT) — pārvieto no vecās nodošanas mapes.
 // Izņēmums no principa "rīks nepārvieto failus" — tikai gatavi server renderi, tikai pēc klikšķa "Nodot".
 // Manifests nodosana.json uzrakstīts vienreiz; pēc tā rīks zina, kur katrs nodotais fails tagad atrodas.
@@ -186,7 +186,7 @@ async function setLatestTag(newAbs, oldAbsList) {
   return xattr(['-wx', 'com.apple.metadata:_kMDItemUserTags', GREEN_TAG_HEX, newAbs]);
 }
 
-/** Nodotā faila nosaukums: 001_saule_v4.mov / 001_saule_alpha_v4.mov (šablons — settings.delivery). */
+/** Nodotā faila nosaukums: 001_saule_v04.mov / 001_saule_alpha_v04.mov (šablons — settings.delivery). */
 function deliveryName(nr, cue, file, opts) {
   const o = { digits: 3, separator: '_', lowercase: true, transliterate: true, versionPrefix: 'v', ...(opts || {}) };
   let base = cue.shortName || names.toShortName(cue.title);
@@ -197,7 +197,7 @@ function deliveryName(nr, cue, file, opts) {
   const parts = [num, base];
   if (file.screenFile) parts.push(file.screenFile); // ekrāna nosaukums — kā operators to raksta (lielie burti paliek)
   if (file.alpha) parts.push('alpha');
-  parts.push(`${o.versionPrefix}${file.version}`);
+  parts.push(`${o.versionPrefix}${String(file.version).padStart(2, '0')}`);
   return parts.join(o.separator) + path.extname(file.name).toLowerCase();
 }
 
@@ -317,7 +317,7 @@ async function plan(root, data, scanCues, deliveries) {
   if (multi) for (const id of order) {
     const set = rows.filter((r) => r.cue === id && r.file);
     const top = Math.max(0, ...set.map((r) => r.file.version));
-    for (const r of set) if (r.file.version < top && !r.file.final) r.checks.push({ level: 'warn', text: `Komplekts nesakrīt: ${r.screenName} v${r.file.version}, citam ekrānam v${top}` });
+    for (const r of set) if (r.file.version < top && !r.file.final) r.checks.push({ level: 'warn', text: `Komplekts nesakrīt: ${r.screenName} ${names.verTag(r.file.version)}, citam ekrānam ${names.verTag(top)}` });
   }
   // Serverī ir, bet setlistā (vai ekrānu sarakstā) vairs nav
   const have = new Set(rows.map((r) => r.key));
@@ -377,7 +377,7 @@ function cueSheetCsv(data, order, now, items) {
     const x = byCue.get(key) || (now[key] ? { ...now[key] } : null);
     const trig = (c.fields && c.fields.trigger) || data.settings.cueDefaults.trigger || '';
     rows.push([
-      x ? x.number : String(i + 1).padStart(3, '0'), c.title, c.artist || '', ...(multi ? [screen.name] : []), x ? x.file : '— nav nodots —', x ? `v${x.version}` : '',
+      x ? x.number : String(i + 1).padStart(3, '0'), c.title, c.artist || '', ...(multi ? [screen.name] : []), x ? x.file : '— nav nodots —', x ? `${names.verTag(x.version)}` : '',
       x && x.duration ? fmtTCframes(x.duration, fps) : '', x && x.resolution ? x.resolution : '', x && x.fps ? x.fps : '', x && x.codec ? x.codec : '',
       trig, (c.fields && c.fields.serverCue) || '', (c.notes || '').replace(/\s+/g, ' ').slice(0, 200),
     ]);

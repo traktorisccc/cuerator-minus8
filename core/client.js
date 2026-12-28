@@ -55,6 +55,7 @@ async function migrateWebCopies(root, data) {
 /** Web kopijas nosaukums: <īsais>_<loma>_v<n>.mp4 (mazie burti, bez garumzīmēm). */
 function webName(cue, role, f) {
   const base = (names.stripDiacritics ? names.stripDiacritics(cue.shortName) : cue.shortName).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  // apzināti bez nulles (v4, nevis v04): klients nosaukumu neredz, un jau publicētie video nav jāaugšupielādē no jauna
   return `${base}_${role}_v${f.version || 1}.mp4`;
 }
 

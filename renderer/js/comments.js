@@ -5,7 +5,7 @@
 // 0.9.2: sūtīšana droša — teksts paliek laukā līdz saglabāšanai, "Sūta…", kļūda pie paša lauka ar "Mēģināt vēlreiz";
 // rīkā ar "Rādīt izdarītos" redzami arī izdzēstie (sarkana svītra, "izdzēsts", "Atjaunot"); viens marķieris kadram;
 // klienta lapa komentārus pārlādē pati (ik ~30 s un atgriežoties cilnē).
-import { h, icon, badge, btn, fmtTC, fmtDate, fmtDateTime, isSubmitKey, autoGrow, ENTER_HINT } from './dom.js';
+import { ver, h, icon, badge, btn, fmtTC, fmtDate, fmtDateTime, isSubmitKey, autoGrow, ENTER_HINT } from './dom.js';
 import { state, call, render, requestRender, toast, saveSoon, me, authorName, isClient, isWeb } from './app.js';
 
 const live = (c) => c.state !== 'hidden';
@@ -195,7 +195,7 @@ export function whereLabel(c) {
   // vairāki ekrāni: "build MAIN v5" (klients ekrānus neizšķir)
   const s = !isClient() && isMulti() && state.scan && state.scan.cues[c.cue];
   const f = s && c.file ? Object.values(s.roles).flat().find((x) => x.rel === c.file || x.origRel === c.file) : null;
-  return `${ROLE_SHORT[c.role] || c.role || ''}${f && f.screenName ? ` ${f.screenName}` : ''} v${c.version || 1}`.trim();
+  return `${ROLE_SHORT[c.role] || c.role || ''}${f && f.screenName ? ` ${f.screenName}` : ''} ${ver(c.version || 1)}`.trim();
 }
 
 let afterAdd = null; // pilnekrānā: atjaunināt atzīmes vietā (pārzīmēšana izietu no pilnekrāna)

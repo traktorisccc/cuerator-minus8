@@ -169,3 +169,6 @@ export function autoGrow(el, max = 160) {
   el.style.height = 'auto';
   el.style.height = `${Math.min(el.scrollHeight + 2, max)}px`;
 }
+
+/** Versijas birka: v04, v14 (kā failu nosaukumos). */
+export const ver = (n) => `v${String(n).padStart(2, '0')}`;
