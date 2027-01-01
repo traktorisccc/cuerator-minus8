@@ -237,13 +237,14 @@
         for (var i = 1; i <= tmpl.numLayers; i++) { var p = pairOf(layerSrc(tmpl.layer(i)), pairs); if (p >= 0 && pairs[p].map && layerSrc(tmpl.layer(i)).id === pairs[p].map.id) return true; }
         return false;
     }
-    // Ja viens un tas pats numura video ir divos slāņos (piem. atspulgs), skaņa paliek tikai pirmajam — citādi tā skan dubultā
+    // Ja viens un tas pats numura video vienlaikus ir divos slāņos (piem. atspulgs), skaņa paliek tikai pirmajam — citādi tā skan dubultā
     function muteDoubles(c, pairs) {
         var heard = [], n = 0;
         for (var i = 1; i <= c.numLayers; i++) {
-            var l = c.layer(i), p = pairOf(layerSrc(l), pairs);
+            var l = c.layer(i), p = pairOf(layerSrc(l), pairs), both = false, k;
             if (p < 0 || !l.audioEnabled) continue;
-            if (!heard[p]) { heard[p] = true; continue; }
+            for (k = 0; k < heard.length; k++) if (heard[k].p === p && heard[k].from < l.outPoint && heard[k].to > l.inPoint) both = true;
+            if (!both) { heard.push({ p: p, from: l.inPoint, to: l.outPoint }); continue; }      // pārgriezts slānis (viens aiz otra) skan tālāk
             var lk = l.locked; if (lk) l.locked = false;
             try { l.audioEnabled = false; n++; } catch (e) {}
             if (lk) l.locked = true;
@@ -315,20 +316,33 @@
         try {
             var T = l.property("ADBE Transform Group"), names = ["ADBE Anchor Point", "ADBE Position", "ADBE Scale", "ADBE Rotate Z"];
             if (l.parent || l.threeDLayer) return false;
-            for (var i = 0; i < names.length; i++) { var q = T.property(names[i]); if (q.numKeys || q.expressionEnabled) return false; }
+            for (var i = 0; i < names.length; i++) { var q = T.property(names[i]); if (q.numKeys || q.expressionEnabled || q.dimensionsSeparated) return false; }
             var sc = T.property("ADBE Scale").value, fx = l.property("ADBE Effect Parade"), mk = l.property("ADBE Mask Parade");
             return Math.abs(sc[0] - 100) < 0.01 && Math.abs(sc[1] - 100) < 0.01 && Math.abs(T.property("ADBE Rotate Z").value) < 0.01
                 && !(fx && fx.numProperties) && !(mk && mk.numProperties);
         } catch (e) { return false; }
     }
+    function near(a, b) { return Math.abs(a[0] - b[0]) < 0.5 && Math.abs(a[1] - b[1]) < 0.5; }
+    // Neizkustināts: avota kreisais augšējais stūris sakrīt ar kompozīcijas stūri
+    function atCorner(l) { var T = l.property("ADBE Transform Group"); return near(T.property("ADBE Position").value, T.property("ADBE Anchor Point").value); }
     // Līdz 0.9.8 skripts server kompozīcijā ielika tikai numura build. Vai tā ir neaiztikta?
-    function oldServer(c, pairs) { return c.numLayers === 1 && pairOf(layerSrc(c.layer(1)), pairs) >= 0 && plain(c.layer(1)); }
-    // Ieliktais slānis: avota kreisais augšējais stūris = kompozīcijas kreisais augšējais stūris
-    function toCorner(c, src) {
+    function oldServer(c, pairs) {
+        if (c.numLayers !== 1 || pairOf(layerSrc(c.layer(1)), pairs) < 0 || !plain(c.layer(1))) return false;
+        return atCorner(c.layer(1)) || near(c.layer(1).property("ADBE Transform Group").property("ADBE Position").value, [c.width / 2, c.height / 2]);
+    }
+    // Slāņi ar šo avotu, kas pirms izmēra maiņas bija stūrī (vai neaiztikti pa vidu) — pēc maiņas tos atliek stūrī. Pārvietotus neaiztiek.
+    function cornerLayers(c, src) {
+        var out = [];
         for (var i = 1; i <= c.numLayers; i++) {
             var l = c.layer(i), s = layerSrc(l);
             if (!s || s.id !== src.id || !plain(l)) continue;
-            var lk = l.locked; if (lk) l.locked = false;
+            if (atCorner(l) || (c.numLayers === 1 && near(l.property("ADBE Transform Group").property("ADBE Position").value, [c.width / 2, c.height / 2]))) out.push(l);
+        }
+        return out;
+    }
+    function toCorner(list, src) {
+        for (var i = 0; i < list.length; i++) {
+            var l = list[i], lk = l.locked; if (lk) l.locked = false;
             var T = l.property("ADBE Transform Group");
             T.property("ADBE Anchor Point").setValue([src.width / 2, src.height / 2]);
             T.property("ADBE Position").setValue([src.width / 2, src.height / 2]);
@@ -366,7 +380,8 @@
         }
     })();
 
-    // Visas numura build kompozīcijas ekrānam, arī varianti (Saule_build_V2)
+    // Visas numura build kompozīcijas ekrānam, arī varianti (Saule_build_V2). Variants — tikai, ja izmērs tāds pats kā pamata build:
+    // citādi tā ir -8 palīgkompozīcija ar līdzīgu nosaukumu (piem. Saule_build_logo), ko nedrīkst mainīt.
     function buildsFor(base, pair) {
         var out = pair.build ? [pair.build] : [], i;
         for (i = 1; i <= proj.numItems; i++) {
@@ -375,14 +390,14 @@
             var P = splitName(it.name, NUMURI, EKR);
             if (!P || P.cue.isais !== base || !P.variant || P.role === "stage" || P.role === "server") continue;
             if (EKR.length > 1 && (P.screen ? P.screen.id : EKR[0].id) !== pair.sid) continue;
-            out.push(it);
+            if (pair.build && !differs(it, pair.build.width, pair.build.height)) out.push(it);
         }
         return out;
     }
 
     // ---- kas mainījies ----
     // JOB: { base, id, role, on, text, run(warn) }
-    var rows = [], ok = 0, skip = [], noScreens = {};
+    var rows = [], ok = 0, skip = [], noScreens = {}, ownServer = false;
     // Kompozīcija, ko uztaisa no jauna pēc parauga (stage; server ar atsevišķu render mapping)
     function copyJob(R, tmpl, role, name, old, build) {
         var J = { role: role, on: true, text: "", name: old ? old.name : name };
@@ -397,13 +412,13 @@
         J.run = function (warn) { replaceComp(makeFrom(tmpl, role, R.base, J.name, old ? old.parentFolder : build.parentFolder, old ? old.duration : R.dur, R.pairs, warn), old, J.name, role, warn); };
         return J;
     }
-    // Kompozīcija, kurai maina tikai izmēru (saturs paliek)
-    function sizeJob(role, comps, w, h, corner) {
-        var todo = [], i;
-        for (i = 0; i < comps.length; i++) if (differs(comps[i], w, h)) todo.push(comps[i]);
+    // Kompozīcija, kurai maina tikai izmēru (saturs paliek). on false — -8 to ir kārtojis ar roku
+    function sizeJob(role, comps, w, h, corner, on) {
+        var todo = [], names = [], i;
+        for (i = 0; i < comps.length; i++) if (differs(comps[i], w, h)) { todo.push(comps[i]); names.push(comps[i].name); }
         if (!todo.length) return null;
-        return { role: role, on: true, text: dims(todo[0]) + " → " + w + "×" + h, resized: true, run: function (warn) {
-            for (var k = 0; k < todo.length; k++) { resize(todo[k], w, h); if (corner) toCorner(todo[k], corner); queued(todo[k], warn); }
+        return { role: role, on: on, text: dims(todo[0]) + " → " + w + "×" + h + (on ? "" : " (mainīta ar roku)"), tip: names.join(", "), run: function (warn) {
+            for (var k = 0; k < todo.length; k++) { var cl = corner ? cornerLayers(todo[k], corner) : []; resize(todo[k], w, h); toCorner(cl, corner); queued(todo[k], warn); }
         } };
     }
     for (var n = 0; n < NUMURI.length; n++) {
@@ -416,13 +431,18 @@
         var R = { base: base, id: NUMURI[n].id, pairs: pairs, dur: dur, jobs: [] }, add = function (j) { if (j) R.jobs.push(j); };
         for (pi = 0; pi < pairs.length; pi++) {
             var M = pairs[pi].map, E = EKR.length ? EKR[pi] : null, compact = E ? E.compact : KOMPAKTS;
-            if (M) add(sizeJob("build", buildsFor(base, pairs[pi]), M.width, M.height, M));
+            if (M) add(sizeJob("build", buildsFor(base, pairs[pi]), M.width, M.height, M, true));
             if (EKR.length > 1 && !compact) continue;     // ekrānam bez atsevišķa render mapping server kompozīcijas nav
             var srv = EKR.length > 1 ? screenComp(base, "server", E) : compFor(base, "server"), mS = E ? mapComp("server", E) : itemNamed("MAPPING_server");
             if (compact && mS && (!M || mS.id !== M.id)) {
                 if (hasScreen(mS, pairs)) add(copyJob(R, mS, "server", base + "_server" + (EKR.length > 1 ? "_" + E.file : ""), srv, pairs[pi].build));
-                else { noScreens[mS.name] = true; if (srv) add(sizeJob("server", [srv], mS.width, mS.height, null)); }
-            } else if (!compact && srv && M) add(sizeJob("server", [srv], M.width, M.height, pairs[pi].build));
+                else { noScreens[mS.name] = true; if (srv) add(sizeJob("server", [srv], mS.width, mS.height, null, oldServer(srv, pairs))); }
+            } else if (!compact && srv && M) {
+                // MAPPING_server ar saturu, bet Cuerator iestatīts "tas pats, kas build" → nav skaidrs, kurš pareizais: piedāvā, bet neatzīmē
+                var own = mS && mS.id !== M.id && mS.numLayers > 0 && differs(mS, M.width, M.height);
+                if (own) ownServer = true;
+                add(sizeJob("server", [srv], M.width, M.height, pairs[pi].build, !own && oldServer(srv, pairs)));
+            }
         }
         add(copyJob(R, mStage, "stage", base + "_stage", compFor(base, "stage"), pairs[0].build));
         if (R.jobs.length) rows.push(R); else ok++;
@@ -441,6 +461,7 @@
     }
     if (lack.length) tail += "\n\n⚠ MAPPING_stage nav ekrāna: " + lack.join(", ") + ". Ieliec to savā vietā un palaid vēlreiz.";
     for (var ns in noScreens) if (noScreens.hasOwnProperty(ns)) tail += "\n⚠ " + ns + " ekrāni nav salikti no MAPPING_build slāņiem, tāpēc server kompozīcijām var mainīt tikai izmēru.";
+    if (ownServer) tail += "\n⚠ MAPPING_server ir cits izmērs nekā MAPPING_build, bet Cuerator iestatīts, ka server mapping ir tas pats. Ja tas ir atsevišķs, ieslēdz to Projekta datos → Tehniskie dati.";
     if (!rows.length) { alert("↻ Mapping — nav ko atjaunot." + tail); return; }
 
     // ---- logs: numurs × build / server / stage, pa 16 kolonnā ----
@@ -458,13 +479,13 @@
         rows[r].cb = {};
         for (var q = 0; q < ROLES.length; q++) {
             var list = [], on = true, txt = [];
-            for (j = 0; j < rows[r].jobs.length; j++) if (rows[r].jobs[j].role === ROLES[q]) { list.push(rows[r].jobs[j]); if (!rows[r].jobs[j].on) on = false; txt.push(rows[r].jobs[j].text); }
+            for (j = 0; j < rows[r].jobs.length; j++) if (rows[r].jobs[j].role === ROLES[q]) { list.push(rows[r].jobs[j]); if (!rows[r].jobs[j].on) on = false; txt.push((rows[r].jobs[j].tip ? rows[r].jobs[j].tip + ": " : "") + rows[r].jobs[j].text); }
             var box = line.add("checkbox", undefined, ROLES[q]); box.preferredSize = [68, 18];
             box.value = !!list.length && on; box.enabled = !!list.length;
             if (!list.length) continue;
             rows[r].cb[ROLES[q]] = box;
             box.helpTip = txt.join("; ");
-            why.push(ROLES[q] + " " + txt[0]);
+            why.push(ROLES[q] + " " + list[0].text + (list.length > 1 ? " (+" + (list.length - 1) + ")" : ""));
         }
         for (q = 0; q < ROLES.length; q++) if (RENDERED[rows[r].base + "|" + ROLES[q]]) rr = true;
         line.add("statictext", undefined, why.join(" · ") + (rr ? " · ir renderi: renderē no jauna" : ""));

@@ -619,6 +619,7 @@ export function dropReport(r) {
 // ---------- starts ----------
 (async function boot() {
   if (isWeb()) {
+    document.documentElement.classList.add('is-web'); // telefona izkārtojums (app.css) — tikai klienta lapai
     try {
       const r = await call('web:load');
       state.data = r.data; state.scan = r.scan; state.comments = r.comments || []; state.approvals = r.approvals || {};

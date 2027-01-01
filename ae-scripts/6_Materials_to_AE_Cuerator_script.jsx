@@ -175,17 +175,19 @@
     }
 
     // ---- KAS DISKĀ ----
-    var F = (D.settings && D.settings.folders) || {}, MATERIALS = F.materials || "MATERIALI", SHARED = F.shared || "MATERIALI/_kopejie", MAXN = 5000;
+    var F = (D.settings && D.settings.folders) || {}, MATERIALS = F.materials || "MATERIALI", SHARED = F.shared || "MATERIALI/_kopejie", MAXN = 50000;
     // Dokumenti, tabulas un projektu faili: nav AE materiāls (importējot .aep vai .prproj, AE ievilktu svešas kompozīcijas)
     var SKIP_EXT = { txt: 1, rtf: 1, doc: 1, docx: 1, pages: 1, xls: 1, xlsx: 1, csv: 1, tsv: 1, numbers: 1, json: 1, xml: 1, srt: 1, url: 1, webloc: 1, zip: 1, rar: 1,
         aep: 1, aet: 1, aepx: 1, jsx: 1, jsxbin: 1, ffx: 1, prproj: 1, drp: 1, mogrt: 1, blend: 1, skp: 1, key: 1, pptx: 1, db: 1, ini: 1 };
     var SEQ_EXT = { png: 1, tif: 1, tiff: 1, jpg: 1, jpeg: 1, exr: 1, tga: 1, dpx: 1 }, SEQ_MIN = 25;
     // Telefona un kameru nosaukumi: secīgi numuri, bet atsevišķas bildes
-    var CAMERA = /^(IMG|_MG|_?DSC|DSCN|DSCF|PXL|MVI|GOPR|GX|GH|DJI|P\d{2,3}|SAM|WP|Photo|Foto|Image|Screenshot|Screen Shot)[ _\-]?/i;
+    var CAMERA = /^((IMG|_MG|_?DSC|DSCN|DSCF|PXL|MVI|GOPR|GX|GH|DJI|SAM|WP|Photo|Foto)[ _\-]*E?\d|P\d{6,8}\.|Screen ?shot )/i;
+    var capped = false;
     function walk(dirAbs, rel, sub, skipTop, ignored, out, depth) {
         var d = new Folder(dirAbs); if (!d.exists || depth > 6) return;
         var list = d.getFiles();
-        for (var i = 0; i < list.length && out.length < MAXN; i++) {
+        for (var i = 0; i < list.length; i++) {
+            if (out.length >= MAXN) { capped = true; return; }
             var n = nameOf(list[i]);
             if (n.charAt(0) === "." || n === "Icon\r") continue;
             if (list[i] instanceof Folder) {
@@ -267,7 +269,7 @@
             f.item = inAe(f);
             if (f.item) { present++; continue; }
             var e = elsewhere(f);
-            if (e) { f.item = e.item; other.push(f.rel + (e.file.exists ? "  (AE ir no " + decodeURI(e.file.parent.fsName) + ")" : "  (AE ir, bet tas fails vairs nav atrodams — pārlinko)")); continue; }
+            if (e) { if (e.file.exists) f.item = e.item; else f.gone = true; other.push(f.rel + (e.file.exists ? "  (AE ir no " + decodeURI(e.file.parent.fsName) + ")" : "  (AE ir, bet tas fails vairs nav atrodams — pārlinko)")); continue; }
             if (!canOpen(f)) { bad.push(f.rel); continue; }
             R.neu.push(f);
         }
@@ -291,17 +293,23 @@
         return null;
     }
     var notes = [];
+    function stageOf(base) { for (var i = 1; i <= proj.numItems; i++) { var it = proj.item(i); if (it instanceof CompItem && norm(it.name).replace(/^\d{3}_/, "") === norm(base + "_stage")) return it; } return null; }
+    function directAudio(c) { for (var i = 1; i <= c.numLayers; i++) { var s = layerSrc(c.layer(i)); if (s instanceof FootageItem && s.hasAudio && !s.hasVideo) return s; } return null; }
     for (i = 0; i < NUMURI.length; i++) {
         var N = NUMURI[i], C0 = N.cue, rel0 = C0.folder || MATERIALS + "/" + C0.title;
         var P = plan(N.isais, rel0, SKIPTOP, (C0.ignoredFiles || []).concat(IGN), N);
         var act = activeAudio(C0, P.files), bc = buildOf(N.isais);
         if (act && bc) {
             var had = audioIn(bc, 0), hf = null;
-            if (!had) P.audio = { f: act, comp: bc };
+            var st0 = stageOf(N.isais), inStage = !had && st0 ? directAudio(st0) : null;
+            if (inStage) notes.push(bc.name + ": audio neielikts, jo tas jau ir tieši " + st0.name + " kompozīcijā (citādi stage skanētu dubultā).");
+            else if (!had) P.audio = { f: act, comp: bc };
             else { try { hf = had.mainSource.file; } catch (eH) {} if (hf && keyOf(hf.fsName) !== act.key && keyOf(nameOf(hf)) !== keyOf(act.name)) notes.push(bc.name + ": iekšā ir " + nameOf(hf) + ", bet aktīvais audio ir " + act.name + ". Ja vajag, nomaini pats."); }
         } else if (act && !bc) notes.push(N.isais + ": nav _build kompozīcijas, audio tajā neielikts (vispirms \"Šova projekts\").");
+        if (P.audio && act.gone) { P.audio = null; notes.push(bc.name + ": audio " + act.name + " neielikts, jo AE projektā tas ir pazaudēts fails. Pārlinko to un palaid vēlreiz."); }
         if (P.neu.length || P.audio) rows.push(P);
     }
+    if (capped) notes.push("Kādā mapē ir vairāk par " + MAXN + " failiem, pārējie nav apskatīti.");
     var K = plan("Kopējie materiāli", SHARED, SKIPTOP, IGN, null);
     if (K.neu.length) rows.push(K);
 
@@ -381,21 +389,19 @@
         res.parentFolder = into;
         return res;
     }
-    // Ja viens numura video stage kompozīcijā ir divos slāņos (piem. atspulgs), skaņa paliek tikai pirmajam
-    function muteDoubles(build) {
-        var used = build.usedIn || [], n = 0;
-        for (var u = 0; u < used.length; u++) {
-            var heard = false;
-            for (var q = 1; q <= used[u].numLayers; q++) {
-                var l = used[u].layer(q), s = layerSrc(l);
-                if (!s || s.id !== build.id || !l.audioEnabled) continue;
-                if (!heard) { heard = true; continue; }
-                var lk = l.locked; if (lk) l.locked = false;
-                try { l.audioEnabled = false; n++; } catch (e) {}
-                if (lk) l.locked = true;
-            }
+    // Ja viens numura video stage kompozīcijā vienlaikus ir divos slāņos (piem. atspulgs), skaņa paliek tikai pirmajam.
+    // Tikai numura _stage: -8 paša kompozīcijas neaiztiek.
+    function muteDoubles(c, build) {
+        var heard = [];
+        for (var q = 1; q <= c.numLayers; q++) {
+            var l = c.layer(q), s = layerSrc(l), both = false, k;
+            if (!s || s.id !== build.id || !l.audioEnabled) continue;
+            for (k = 0; k < heard.length; k++) if (heard[k].from < l.outPoint && heard[k].to > l.inPoint) both = true;
+            if (!both) { heard.push({ from: l.inPoint, to: l.outPoint }); continue; }
+            var lk = l.locked; if (lk) l.locked = false;
+            try { l.audioEnabled = false; } catch (e) {}
+            if (lk) l.locked = true;
         }
-        return n;
     }
 
     var stats = { files: 0, comps: 0, seqs: 0, audio: 0 }, anyB = null;
@@ -415,7 +421,7 @@
                 var L = T.audio.comp.layers.add(A);
                 L.startTime = 0; L.moveToEnd(); L.locked = true;
                 stats.audio++;
-                muteDoubles(T.audio.comp);
+                var st1 = stageOf(T.n.isais); if (st1) muteDoubles(st1, T.audio.comp);
                 if (A.duration && Math.abs(A.duration - T.audio.comp.duration) > 1.5 * T.audio.comp.frameDuration)
                     notes.push(T.audio.comp.name + ": audio " + Math.round(A.duration * 10) / 10 + " s, kompozīcija " + Math.round(T.audio.comp.duration * 10) / 10 + " s.");
             }

@@ -265,13 +265,14 @@
         for (var i = 1; i <= tmpl.numLayers; i++) { var p = pairOf(layerSrc(tmpl.layer(i)), pairs); if (p >= 0 && pairs[p].map && layerSrc(tmpl.layer(i)).id === pairs[p].map.id) return true; }
         return false;
     }
-    // Ja viens un tas pats numura video ir divos slāņos (piem. atspulgs), skaņa paliek tikai pirmajam — citādi tā skan dubultā
+    // Ja viens un tas pats numura video vienlaikus ir divos slāņos (piem. atspulgs), skaņa paliek tikai pirmajam — citādi tā skan dubultā
     function muteDoubles(c, pairs) {
         var heard = [], n = 0;
         for (var i = 1; i <= c.numLayers; i++) {
-            var l = c.layer(i), p = pairOf(layerSrc(l), pairs);
+            var l = c.layer(i), p = pairOf(layerSrc(l), pairs), both = false, k;
             if (p < 0 || !l.audioEnabled) continue;
-            if (!heard[p]) { heard[p] = true; continue; }
+            for (k = 0; k < heard.length; k++) if (heard[k].p === p && heard[k].from < l.outPoint && heard[k].to > l.inPoint) both = true;
+            if (!both) { heard.push({ p: p, from: l.inPoint, to: l.outPoint }); continue; }      // pārgriezts slānis (viens aiz otra) skan tālāk
             var lk = l.locked; if (lk) l.locked = false;
             try { l.audioEnabled = false; n++; } catch (e) {}
             if (lk) l.locked = true;
@@ -447,7 +448,7 @@
         var cBuild = comp("build", mBuild);
         var g = cBuild.layers.add(mBuild); g.guideLayer = true;
         if (KOMPAKTS) serverFor(base, "server", mServer, cBuild, comp);
-        else comp("server", mServer).layers.add(cBuild);
+        else comp("server", mServer.numLayers ? mServer : mBuild).layers.add(cBuild);     // MAPPING_server tukša = server mapping tas pats, kas build
         if (!hasComp(base, "stage")) stageFor(base, fR);
         log.push(base + " — izveidots (" + mBuild.width + "×" + mBuild.height + ")");
     }

@@ -116,9 +116,9 @@
         var ways = ["Off", 0, false];
         for (var i = 0; i < ways.length; i++) {
             try { om.setSettings({ "Output Audio": ways[i] }); } catch (e) { continue; }
-            if (isOff() !== false) return true;
+            if (isOff() === true) return true;      // tikai, ja AE apstiprina
         }
-        return isOff() === true;
+        return false;
     }
     var askAlpha = false;
     try { askAlpha = ScriptUI.environment.keyboardState.shiftKey; } catch (eK) {}
