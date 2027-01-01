@@ -249,8 +249,13 @@
         return null;
     }
 
+    // Vai AE šo failu vispār prot atvērt? Ko neprot, neskaita pie jaunajiem (citādi to piedāvātu katru reizi)
+    function canOpen(f) {
+        try { var io = new ImportOptions(f.file); return io.canImportAs(ImportAsType.FOOTAGE) || io.canImportAs(ImportAsType.COMP_CROPPED_LAYERS); } catch (e) { return false; }
+    }
+
     // ---- PLĀNS ----
-    var other = [], rows = [], present = 0;
+    var other = [], bad = [], rows = [], present = 0;
     function plan(title, rel, skipTop, ignoredList, cueN) {
         var ign = {}, files = [], R = { title: title, n: cueN, neu: [], files: files }, i;
         for (i = 0; i < (ignoredList || []).length; i++) ign[keyOf(ignoredList[i])] = true;
@@ -263,6 +268,7 @@
             if (f.item) { present++; continue; }
             var e = elsewhere(f);
             if (e) { f.item = e.item; other.push(f.rel + (e.file.exists ? "  (AE ir no " + decodeURI(e.file.parent.fsName) + ")" : "  (AE ir, bet tas fails vairs nav atrodams — pārlinko)")); continue; }
+            if (!canOpen(f)) { bad.push(f.rel); continue; }
             R.neu.push(f);
         }
         return R;
@@ -300,7 +306,7 @@
     if (K.neu.length) rows.push(K);
 
     function listText(title, l, max) { return l.length ? "\n\n" + title + " (" + l.length + "):\n" + l.slice(0, max).join("\n") + (l.length > max ? "\n… un vēl " + (l.length - max) : "") : ""; }
-    var tail = listText("Nav importēts, jo tāds pats fails AE jau ir no citas vietas", other, 6) + listText("Kadru rindā trūkst kadru, nav importēts", broken, 4) + listText("Audio", notes, 6);
+    var tail = listText("AE neatver", bad, 8) + listText("Nav importēts, jo tāds pats fails AE jau ir no citas vietas", other, 6) + listText("Kadru rindā trūkst kadru, nav importēts", broken, 4) + listText("Audio", notes, 6);
     if (!rows.length) { alert("Materiāli → AE: nekā jauna nav. AE jau ir " + present + " faili." + tail); return; }
 
     // ---- LOGS ----
@@ -392,13 +398,13 @@
         return n;
     }
 
-    var stats = { files: 0, comps: 0, seqs: 0, audio: 0 }, bad = [], anyB = null;
+    var stats = { files: 0, comps: 0, seqs: 0, audio: 0 }, anyB = null;
     for (i = 0; i < NUMURI.length && !anyB; i++) anyB = buildOf(NUMURI[i].isais);
     app.beginUndoGroup("Cuerator materiāli → AE");
     try { app.beginSuppressDialogs(); } catch (eS) {}      // viens bojāts fails nedrīkst apturēt visu ar AE kļūdas logu
     try {
         for (r = 0; r < todo.length; r++) {
-            var T = todo[r], B = T.n ? buildOf(T.n.isais) : null, fps = B ? B.frameRate : anyB ? anyB.frameRate : (D.tech && D.tech.fps) || 0, dur = B ? B.duration : T.n ? T.n.dur : 0;
+            var T = todo[r], B = T.n ? buildOf(T.n.isais) : null, fps = B ? B.frameRate : (anyB ? anyB.frameRate : ((D.tech && D.tech.fps) || 0)), dur = B ? B.duration : (T.n ? T.n.dur : 0);
             for (j = 0; j < T.neu.length; j++) {
                 try { T.neu[j].item = importOne(T.neu[j], targetFolder(T, T.neu[j].sub), fps, dur); stats.files++; }
                 catch (e1) { bad.push(T.neu[j].rel); }

@@ -11,7 +11,7 @@
   },
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/core.test.js test/update.test.js test/screens.test.js",
+    "test": "node --test test/core.test.js test/update.test.js test/screens.test.js test/v099.test.js",
     "dist": "bash scripts/dist.sh",
     "release": "node scripts/release.js",
     "release:key": "node scripts/release.js --keygen"

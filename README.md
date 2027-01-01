@@ -1,8 +1,8 @@
-# Cuerator — prototips 0.9.8
+# Cuerator — prototips 0.9.9
 
 Mac lietotne (Electron) skatuves video sagatavošanai un pārskatīšanai. Cilnes: **Projekta dati**, **Setlist**, **Storyboard**, **Klientam** (publicēšana), **Iestatījumi** (zobrats augšā: autors, logo, serveris), **Videotiem** (nodošana operatoram); numura saturs ar komentāriem un numura lapa. Klients skatās un komentē web skatītājā (tas pats interfeiss) bez konta.
 
-Kas mainījies salīdzinājumā ar 0.8 — sk. projektā `prototips-0.9.md`; 0.9.1 — `prototips-0.9.1.md`; 0.9.2 — `prototips-0.9.2.md`; 0.9.3 — `prototips-0.9.3.md` (logo, kājene, iepakošana `.dmg`); 0.9.4 — `prototips-0.9.4.md` (references ar video, noņemt/aizstāt/secība, `references/` katram numuram, ffprobe arm64); 0.9.5 — `prototips-0.9.5.md` (Iestatījumi: autors, savs logo, serveris; viens .dmg; kods bez personīgiem datiem); 0.9.6 — `prototips-0.9.6.md` (poga "Atjaunot" no GitHub; reference/skiču komentāri); 0.9.7 — `prototips-0.9.7.md` (vairāki ekrāni; audio ar oriģinālo nosaukumu); 0.9.8 — `prototips-0.9.8.md` (numuru `_stage` = `MAPPING_stage` kopija).
+Kas mainījies salīdzinājumā ar 0.8 — sk. projektā `prototips-0.9.md`; 0.9.1 — `prototips-0.9.1.md`; 0.9.2 — `prototips-0.9.2.md`; 0.9.3 — `prototips-0.9.3.md` (logo, kājene, iepakošana `.dmg`); 0.9.4 — `prototips-0.9.4.md` (references ar video, noņemt/aizstāt/secība, `references/` katram numuram, ffprobe arm64); 0.9.5 — `prototips-0.9.5.md` (Iestatījumi: autors, savs logo, serveris; viens .dmg; kods bez personīgiem datiem); 0.9.6 — `prototips-0.9.6.md` (poga "Atjaunot" no GitHub; reference/skiču komentāri); 0.9.7 — `prototips-0.9.7.md` (vairāki ekrāni; audio ar oriģinālo nosaukumu); 0.9.8 — `prototips-0.9.8.md` (numuru `_stage` = `MAPPING_stage` kopija); 0.9.9 — `prototips-0.9.9.md` (materiāli uz AE, "↻ Mapping" visām kompozīcijām, servera faili bez skaņas, saite uz numuru, telefona izkārtojums).
 
 ---
 
@@ -63,6 +63,8 @@ Atjauninājumi kā līdz šim: jauni faili mapē → aizver rīku (⌘Q) un atve
 **Klienta skats (0.9.1):** pēc atjaunināšanas vienreiz **Klientam → Publicēt atkārtoti**. Klienta skata faili serverī tagad ir versijas mapē (`app-0.9.1-…/`), vecie `js/`, `styles/`, `assets/` tiek noņemti paši. Pirmo reizi augšupielādējas ~20 mazi faili (pāris sekundes), pēc tam — tikai, kad mainās rīka versija.
 
 **Klienta skats (0.9.2):** vienreiz **Klientam → Publicēt atkārtoti** (jauna versijas mape `app-0.9.2-…/`, atjaunots `api.php`). Pēc tam tavas izmaiņas klienta komentāros (izdzēsts, atjaunots, ✓, atbilde) klients redz pats ~5 s laikā — "Publicēt" tam vairs nav vajadzīgs (rīks augšupielādē mazu failu `a.json`). Klienta lapa komentārus pārlādē ik ~30 s un atgriežoties cilnē.
+
+**0.9.9:** Projekta dati → 5. sadaļa → **Atjaunināt**, **Ielikt AE skriptus mapē** un **Uzstādīt paneli AE**; katrā publicētajā projektā vienreiz **Klientam → Publicēt atkārtoti** (citādi saites uz numuriem un telefona pilnekrāns klientam nestrādā).
 
 **AE skripti (0.9):** 4. skripts → v4. Projekta datos (5. sadaļa) parādīsies "Jaunāka versija → **Atjaunināt**" — nospied (vecais aiziet uz miskasti). Kamēr nav atjaunināts, poga "Komentāri → AE" to atgādina un vecā skripta nepalaiž.
 
@@ -145,7 +147,7 @@ Darba faili (AE, audio, build, stage, materiāli) netiek ne pārsaukti, ne pārv
 
 ## Testi
 ```
-npm test             # core.test.js + update.test.js (atjauninātājs, zip, paraksts, ielādētājs)
+npm test             # core, update (atjauninātājs), screens (ekrāni), v099
 CUERATOR_TEST_PROJECT="<ceļš>/2026-05_Koncerts_Riga" npm test   # tikai lasa
 ```
 

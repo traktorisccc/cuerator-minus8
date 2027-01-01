@@ -136,7 +136,7 @@ test('0.3: AE skripti tiek ielikti, esošie netiek pārrakstīti', async () => {
   const { root } = await ops.createProject(tmp, draft);
   const ae = path.join(root, 'PROJEKTI/AE');
   const names3 = fs.readdirSync(ae).filter((f) => f.endsWith('.jsx')).sort();
-  assert.deepEqual(names3.map((f) => f[0]), ['1', '2', '3', '4', '5']);
+  assert.deepEqual(names3.map((f) => f[0]), ['1', '2', '3', '4', '5', '6']);
   fs.writeFileSync(path.join(ae, names3[1]), '// autora versija');
   fs.unlinkSync(path.join(ae, names3[2]));
   const again = await P.ensureAeScripts(root, P.normalize(draft));
@@ -297,11 +297,12 @@ test('0.5: DXV alfa — kadru tags apgrieztā secībā (5TXD / 1TXD)', async () 
 test('0.5: AE skripti — sintakse un versijas', () => {
   for (const f of P.bundledAeScripts()) new Function(fs.readFileSync(path.join(__dirname, '..', 'ae-scripts', f), 'utf8')); // eslint-disable-line no-new-func
   const v = P.bundledAeVersions();
-  assert.equal(v[3].version, 7);
-  assert.equal(v[4].version, 7); // 0.9.7: v7 — ekrāni; 0.9.6: v6 — reference komentārus marķieros neliek (v5: autora vārds no "authors"; v4: izdarītos noņem bez jautāšanas)
-  assert.equal(v[1].version, 5);
-  assert.equal(v[2].version, 5); // 0.9.8: _stage = MAPPING_stage kopija
-  assert.equal(v[5].version, 1);
+  assert.equal(v[1].version, 6); // 0.9.9: arī MAPPING_server satur ekrānus
+  assert.equal(v[2].version, 6); // 0.9.9: _server no MAPPING_server; 0.9.8: _stage = MAPPING_stage kopija
+  assert.equal(v[3].version, 8); // 0.9.9: servera faili bez skaņas
+  assert.equal(v[4].version, 7); // 0.9.7: v7 — ekrāni; 0.9.6: v6 — reference komentārus marķieros neliek
+  assert.equal(v[5].version, 2); // 0.9.9: build, server un stage
+  assert.equal(v[6].version, 1);
 });
 
 test('0.6: klienta dati — bez failu ceļiem; web kopija ar ffmpeg', async () => {
