@@ -666,7 +666,7 @@ function shortNameControl(id) {
     return h('span', { class: 'row-gap', style: { gap: 'var(--space-2)' } },
       h('span', { class: 'ui-tc chip', title: 'Īsais nosaukums ir slēgts: pēc tā rīks atpazīst šī numura failus un AE kompozīcijas' }, c.shortName),
       icon('lock', { style: { color: 'var(--ink-muted)' } }),
-      h('span', { class: 'ui-muted small' }, 'Īso nosaukumu vairs nevar mainīt — pēc tā rīks atpazīst failus un AE kompozīcijas. Redzamo nosaukumu vari mainīt.'));
+      h('span', { class: 'ui-muted small', title: 'Pēc īsā nosaukuma rīks atpazīst failus un AE kompozīcijas. Redzamo nosaukumu vari mainīt.' }, 'Īso nosaukumu vairs nevar mainīt'));
   }
   const clean = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
   const input = h('input', { class: 'ui-input ui-input--tc', style: { width: '180px' }, value: c.shortName, 'aria-label': 'Īsais nosaukums', title: 'Maināms, kamēr numuram nav failu un AE kompozīciju',
