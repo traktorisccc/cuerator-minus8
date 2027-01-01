@@ -209,7 +209,20 @@ export function videoPlayer({ file, fps = 25, key, ar, thumbs = [], markers = []
   const step = (frames) => { video.pause(); video.currentTime = Math.max(0, Math.min(dur(), video.currentTime + frames / fps)); };
   const seekPct = (p) => { video.currentTime = Math.max(0, Math.min(1, p)) * dur(); update(); };
   // Pilnekrānā — viss atskaņotājs (video + josla ar taimlainu), ne tikai video laukums
-  const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen().catch(() => {}));
+  // K8 (0.9.9): iPhone pārlūki (visi — Safari dzinējs) pilnekrānu ļauj tikai pašam <video>, nevis mūsu atskaņotājam →
+  // telefona paša atskaņotājs (bez mūsu komentāru lauka). Ja video metadati vēl nav ielādēti, tas izmet kļūdu → mēģina pēc tiem.
+  const nativeFullscreen = () => {
+    try { video.webkitEnterFullscreen(); } catch {
+      video.addEventListener('loadedmetadata', () => { try { video.webkitEnterFullscreen(); } catch { /* pārlūks neļauj — paliek lapā */ } }, { once: true, signal });
+      video.play().catch(() => {});
+    }
+  };
+  const fullscreen = () => {
+    if (document.fullscreenElement) return document.exitFullscreen();
+    if (typeof el.requestFullscreen === 'function') return el.requestFullscreen().catch(() => {});
+    if (typeof video.webkitEnterFullscreen === 'function') return nativeFullscreen();
+    return undefined;
+  };
 
   let dragging = false;
   const fromEvent = (e) => { const r = scrub.getBoundingClientRect(); seekPct((e.clientX - r.left) / r.width); };
@@ -228,6 +241,7 @@ export function videoPlayer({ file, fps = 25, key, ar, thumbs = [], markers = []
   });
   scrub.addEventListener('pointermove', (e) => { if (dragging) fromEvent(e); });
   scrub.addEventListener('pointerup', () => { dragging = false; });
+  scrub.addEventListener('pointercancel', () => { dragging = false; });
   scrub.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft') { e.preventDefault(); step(e.shiftKey ? -fps : -1); }
     if (e.key === 'ArrowRight') { e.preventDefault(); step(e.shiftKey ? fps : 1); }
@@ -321,6 +335,7 @@ export function videoPlayer({ file, fps = 25, key, ar, thumbs = [], markers = []
 
   const seekTo = (sec) => { video.currentTime = Math.max(0, Math.min(dur(), sec)); update(); };
   const focusFsComment = fsInput ? () => { wake(); fsInput.focus(); } : null;
+  const canFullscreen = typeof HTMLElement.prototype.requestFullscreen === 'function' || typeof video.webkitEnterFullscreen === 'function';
   let transport = null;
   const api = { el: null, toggle, fullscreen, step, fps, wake, seekTo, time: () => video.currentTime, pause: () => video.pause(), video, onCommentKey, focusFsComment, refreshMarkers };
   const el = h('div', {
@@ -351,7 +366,7 @@ export function videoPlayer({ file, fps = 25, key, ar, thumbs = [], markers = []
       h('button', { class: 'ui-btn ui-btn--icon ui-btn--ghost', type: 'button', 'aria-label': 'Nākamais kadrs', title: 'Nākamais kadrs (→)', onClick: () => step(1) }, icon('stepFwd')),
       h('span', { class: 'ui-transport__time' }, tc, total),
       h('span', { style: { flex: 1 } }),
-      h('button', { class: 'ui-btn ui-btn--icon ui-btn--ghost player__enter', type: 'button', 'aria-label': 'Pilnekrāns (F)', title: 'Pilnekrāns (F)', onClick: fullscreen }, icon('fullscreen')),
+      canFullscreen && h('button', { class: 'ui-btn ui-btn--icon ui-btn--ghost player__enter', type: 'button', 'aria-label': 'Pilnekrāns (F)', title: 'Pilnekrāns (F)', onClick: fullscreen }, icon('fullscreen')),
       h('button', { class: 'ui-btn ui-btn--sm player__exit', type: 'button', title: 'Iziet no pilnekrāna (Esc)', onClick: () => document.exitFullscreen().catch(() => {}) }, icon('x'), 'Iziet')))),
   below ? h('div', { class: 'player__below' }, below) : null,
   thumbs.length ? h('div', { class: 'thumbs3', style: { gridTemplateColumns: `repeat(3, minmax(0, ${thumbCol(ar)}px))` } }, thumbs.map((t, i) => h('button', {

@@ -12,7 +12,7 @@
 //   ekrānam NAV atsevišķa render mapping → bez lomas vārda: Saule_MAIN_v4 (RENDER/BUILD — preview, RENDER/SERVERIEM — servera fails);
 //   IR atsevišķs → Saule_build_MAIN_v4 un Saule_server_MAIN_v4. Stage — viens visiem: Saule_stage_v4.
 // Faili bez ekrāna nosaukuma (no laika, kad ekrāns bija viens) pieder pirmajam ekrānam. Nekas netiek pārsaukts.
-// Tas pats likums ir AE skriptos 1–5 (ExtendScript nevar ielādēt šo moduli) — mainot šeit, jāmaina arī tur (sk. test/screens.test.js).
+// Tas pats likums ir AE skriptos 1–6 (ExtendScript nevar ielādēt šo moduli) — mainot šeit, jāmaina arī tur (sk. test/screens.test.js).
 
 const names = require('./names');
 

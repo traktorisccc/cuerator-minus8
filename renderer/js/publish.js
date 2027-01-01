@@ -14,6 +14,20 @@ import { cueNumbers } from './views/cue.js';
 
 const ui = () => (state.ui.pub = state.ui.pub || { cfg: null, form: null, busy: null, progress: null, err: null, check: null });
 const field = (label, input, help) => h('div', { class: 'ui-field' }, h('label', null, label), input, help ? h('span', { class: 'ui-help' }, help) : null);
+/**
+ * K7 (0.9.9): notiekošā publicēšana — viena visam rīkam, neatkarīga no atvērtā projekta (state.ui notīrās, atverot citu).
+ * { root, title, progress } vai null.
+ */
+let job = null;
+const pubText = () => (job ? job.progress : '');
+/** Josla zem cilnēm jebkurā sadaļā, kamēr augšupielādē. Cilnē Klientam gaita jau ir redzama pie pogas. */
+export function pubStrip() {
+  if (!job || (state.view === 'klientam' && state.root === job.root)) return null;
+  return h('div', { class: 'pub-strip', role: 'status' },
+    h('span', { class: 'pub-strip__dot', 'aria-hidden': 'true' }),
+    h('span', { style: { fontWeight: 500 } }, `Publicē klientam: ${job.title}`),
+    h('span', { class: 'ui-muted small ellipsis', 'data-pub-progress': '' }, pubText()));
+}
 const isPublished = () => !!(state.data && state.data.publish && state.data.publish.lastAt);
 
 async function ensureCfg() {
@@ -87,30 +101,43 @@ if (window.cuerator && window.cuerator.on) {
     if (el) el.textContent = u.sitesProgress;
   });
   window.cuerator.on('publish:progress', (p) => {
-    const u = ui();
-    if (!u.busy) return;
-    u.progress = p.phase === 'web' ? `Web kopija ${p.i + 1}/${p.n}: ${p.name}`
+    if (!job || (p.root && p.root !== job.root)) return;
+    job.progress = p.phase === 'web' ? `Web kopija ${p.i + 1}/${p.n}: ${p.name}`
       : p.phase === 'upload' ? `Augšupielādē ${p.i + 1}/${p.n}: ${p.name}${p.size > 2e6 ? ` (${(p.size / 1e6).toFixed(0)} MB)` : ''} · kopā ${(p.done / 1e6).toFixed(1)} / ${(p.total / 1e6).toFixed(1)} MB` : 'Pabeidz…';
-    const el = document.querySelector('[data-pub-progress]');
-    if (el) el.textContent = u.progress;
+    document.querySelectorAll('[data-pub-progress]').forEach((el) => { el.textContent = job.progress; });
   });
 }
 
 // ---------- publicēšana ----------
 async function doPublish() {
-  const u = ui();
-  u.busy = 'publish'; u.err = null; u.progress = 'Sagatavo…'; render();
+  if (job) return;
+  const { root, data } = state;
+  const title = data.project.title || root.split('/').pop();
+  const open = () => state.root === root && !!state.data; // vai šis projekts joprojām (vai atkal) ir atvērts
+  ui().err = null;
+  job = { root, title, progress: 'Sagatavo…' };
+  render();
+  let err = null;
   try {
     await flushSave();
-    const r = await call('publish:run', state.root, state.data);
-    state.data.publish = r.publish;
-    saveSoon();
-    if (r.check && r.check !== 'ok') u.err = r.check;
-    else toast(`Publicēts: ${r.uploaded.length} faili augšupielādēti${r.removed.length ? `, ${r.removed.length} veci noņemti` : ''}${r.webMade ? `, ${r.webMade} jaunas web kopijas` : ''}.`);
+    const r = await call('publish:run', root, data);
+    // projekta failā to jau ierakstījis galvenais process (publish.saveResult); te — atvērtajam projektam
+    if (open()) {
+      state.data.publish = { ...r.publish, password: (state.data.publish || {}).password || null };
+      saveSoon();
+      if (ui().sites) ui().sites = null; // saraksts "Projekti serverī" vairs nav aktuāls
+    }
+    if (r.check && r.check !== 'ok') err = r.check;
+    else toast(`Publicēts${open() ? '' : ` "${title}"`}: ${r.uploaded.length} faili augšupielādēti${r.removed.length ? `, ${r.removed.length} veci noņemti` : ''}${r.webMade ? `, ${r.webMade} jaunas web kopijas` : ''}.`);
     if (r.warnings && r.warnings.length) toast(r.warnings.join(' '), 'warning');
-    if (u.sites) u.sites = null; // saraksts "Projekti serverī" vairs nav aktuāls
-  } catch (e) { u.err = e.message; }
-  u.busy = null; u.progress = null; render();
+  } catch (e) { err = e.message; }
+  job = null;
+  document.querySelectorAll('.pub-strip').forEach((el) => el.remove()); // uzreiz — pārzīmēšana var tikt atlikta (video, rakstīšana)
+  if (err) {
+    if (open()) ui().err = err;
+    if (!open() || state.view !== 'klientam') notify(`"${title}" publicēšana neizdevās: ${err}`, open() ? { action: 'Atvērt Klientam', onClick: () => navigate('klientam') } : {});
+  }
+  requestRender();
 }
 
 /** Kur lokāli ir jaunāka versija nekā klients redz: [{ nr, title, text }]. */
@@ -213,7 +240,7 @@ function sitesList() {
           h('span', { class: 'ui-tc' }, x.eventDate ? fmtDay(x.eventDate) : '—'),
           h('span', { class: 'ui-tc ui-muted' }, x.publishedAt ? fmtDateTime(Date.parse(x.publishedAt)) : '—'),
           h('span', { class: 'ui-tc ui-muted', style: { textAlign: 'right' } }, x.size != null ? `≈ ${fmtSize(x.size)}` : '—'),
-          x.cuerator ? btn(u.busy === `rm:${x.dir}` ? 'Noņem…' : 'Noņemt', () => removeFromServer(x.dir), { size: 'sm', kind: note ? '' : 'ghost', iconName: 'trash', disabled: !!u.busy, title: mine ? 'Noņemt no servera (klienta komentārus vispirms ievelk)' : 'Noņemt no servera — projekts nav atvērts, klienta komentārus ievilkt nevarēs' })
+          x.cuerator ? btn(u.busy === `rm:${x.dir}` ? 'Noņem…' : 'Noņemt', () => removeFromServer(x.dir), { size: 'sm', kind: note ? '' : 'ghost', iconName: 'trash', disabled: !!u.busy || !!job, title: mine ? 'Noņemt no servera (klienta komentārus vispirms ievelk)' : 'Noņemt no servera — projekts nav atvērts, klienta komentārus ievilkt nevarēs' })
             : h('span'),
           note ? h('span', { class: 'sites__note' }, note) : null,
           x.cuerator ? null : h('span', { class: 'sites__note sites__note--muted' }, 'Nav Cuerator projekts (nav pub.json) — rīks to neaiztiek.'));
@@ -313,6 +340,7 @@ export function renderKlientam() {
   const stale = staleList();
   const clientN = (state.comments || []).filter((c) => c.author === 'klients' && c.state !== 'hidden').length;
   const newN = newItems().length;
+  const mine = !!job && job.root === state.root;
 
   const linkPanel = panel('Saite klientam',
     url ? h('div', { class: 'row-gap', style: { flexWrap: 'nowrap' } },
@@ -325,12 +353,12 @@ export function renderKlientam() {
       h('strong', null, `Lokāli ir jaunākas versijas nekā klients redz (${stale.length})`),
       h('ul', { class: 'plain' }, stale.slice(0, 8).map((x) => h('li', null, h('span', { class: 'ui-tc' }, `${x.nr}. `), `${x.title} — ${x.text}`))),
       stale.length > 8 ? h('span', { class: 'ui-muted small' }, `… un vēl ${stale.length - 8}`) : null) : null,
-    u.busy === 'publish' ? h('p', { class: 'ui-muted small', 'data-pub-progress': '', style: { margin: 0 } }, u.progress || '') : null,
+    mine ? h('p', { class: 'ui-muted small', 'data-pub-progress': '', style: { margin: 0 } }, pubText()) : job ? h('p', { class: 'ui-muted small', style: { margin: 0 } }, `Vispirms jāpabeidz "${job.title}" publicēšana.`) : null,
     h('div', { class: 'row-gap' },
-      btn(u.busy === 'publish' ? 'Publicē…' : url ? 'Publicēt atkārtoti' : 'Publicēt', doPublish, { kind: 'primary', size: 'sm', iconName: 'upload', disabled: !!u.busy }),
+      btn(mine ? 'Publicē…' : url ? 'Publicēt atkārtoti' : 'Publicēt', doPublish, { kind: 'primary', size: 'sm', iconName: 'upload', disabled: !!u.busy || !!job }),
       h('span', { class: 'ui-muted small' }, 'Augšupielādē tikai to, kas mainījies.'),
       h('span', { style: { flex: 1 } }),
-      url ? btn(u.busy === 'remove' ? 'Noņem…' : 'Noņemt no servera', () => removeFromServer(), { size: 'sm', kind: 'ghost', iconName: 'trash', disabled: !!u.busy,
+      url ? btn(u.busy === 'remove' ? 'Noņem…' : 'Noņemt no servera', () => removeFromServer(), { size: 'sm', kind: 'ghost', iconName: 'trash', disabled: !!u.busy || !!job,
         title: 'Vispirms ievelk klienta komentārus (paliek rīkā), tad serverī dzēš visu projekta mapi. Saite pārstāj strādāt; vēlāk var publicēt no jauna (jauna saite).' }) : null));
 
   const commentsPanel = url ? panel('Klienta komentāri',

@@ -3,7 +3,7 @@
 // macOS AppleScript → After Effects "DoScript": iestata (pēc vajadzības) numuru un palaiž projekta skriptu ar $.evalFile.
 // Tas pats, kas File → Scripts → Run Script File, tikai ar pogu. AE AppleScript komandas DoScript / DoScriptFile —
 // pieņemts no AE skriptēšanas dokumentācijas, ar autora AE versiju jāpārbauda.
-// 5. princips: pirms palaišanas rīks pajautā AE, kurš .aep ir atvērts; 2.–4. skriptam tam jābūt no šī projekta mapes.
+// 5. princips: pirms palaišanas rīks pajautā AE, kurš .aep ir atvērts; 2.–6. skriptam tam jābūt no šī projekta mapes.
 
 const fs = require('fs');
 const path = require('path');
@@ -86,7 +86,7 @@ async function openProjectPath(app) {
   } finally { try { fs.unlinkSync(tmp); } catch { /* nav */ } }
 }
 
-/** Projekta skripts pēc soļa (1–5) no PROJEKTI/AE. */
+/** Projekta skripts pēc soļa (1–6) no PROJEKTI/AE. */
 function projectScript(root, data, step) {
   const dir = P.resolveCI(root, data.settings.folders.ae || 'PROJEKTI/AE');
   let names = [];
@@ -102,7 +102,7 @@ const inside = (child, parent) => {
 
 /**
  * Pārbaude pirms palaišanas: kas ir atvērts AE un vai drīkst palaist šo soli.
- * 1., 2. skripts — nesaglabāts (tukšs) projekts vai .aep no šī projekta; 3.–5. — tikai .aep no šī projekta.
+ * 1., 2. skripts — nesaglabāts (tukšs) projekts vai .aep no šī projekta; 3.–6. — tikai .aep no šī projekta.
  */
 async function check(root, step, { needShow = false } = {}) {
   let app;

@@ -469,3 +469,52 @@ ul.plain { margin: var(--space-1) 0 0; padding: 0; list-style: none; display: fl
 .screen-tab { gap: var(--space-2); }
 .screen-tab[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 .screen-tab.is-odd { border-color: var(--warning); }
+
+/* 0.9.9: saite uz numuru, publicēšanas gaita visās sadaļās */
+.cue__link { flex: none; margin-right: var(--space-2); }
+.pub-strip { display: flex; align-items: center; gap: var(--space-3); min-height: 32px; padding: 0 var(--space-6); border-bottom: 1px solid var(--line); background: var(--surface-raised); font-size: 13px; }
+.pub-strip__dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--accent); animation: pub-pulse 1.4s ease-in-out infinite; }
+@keyframes pub-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .pub-strip__dot { animation: none; } }
+
+/* ---------- 0.9.9 (K8): klienta lapa uz telefona un šaurā planšetē. Rīka logs nav šaurāks par 960 px — to neskar. ---------- */
+.ui-scrub { touch-action: none; }
+@media (max-width: 900px) {
+  .brand { padding: var(--space-4) var(--space-4) var(--space-3); gap: var(--space-3); }
+  .brand__logo img { width: 40px; height: 40px; }
+  .brand__name { font-size: 24px; line-height: 24px; height: 24px; }
+  .container { padding: var(--space-4) var(--space-4) 0; }
+  .panel { padding: var(--space-4); }
+  .topbar.ui-topbar { grid-template-columns: minmax(0, 1fr) auto; height: auto; padding: var(--space-2) var(--space-4); gap: var(--space-1) var(--space-3); }
+  .topbar > .ui-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+
+  /* setlist rinda: kadrs, blakus nosaukums (pilns, vairākās rindās), zem tā statuss un ilgums */
+  .cues__head { display: none; }
+  .cue > div:first-child { padding-left: 0 !important; }
+  .cue > div:first-child > .cue__grip { display: none; }
+  .cue__row { grid-template: "nr thumb title arrow" auto "nr thumb badge arrow" auto "nr thumb dur arrow" auto / 16px 112px minmax(0, 1fr) 16px !important; gap: var(--space-1) var(--space-3); padding: var(--space-3); }
+  .cue__row > :nth-child(1) { grid-area: nr; }
+  .cue__row > :nth-child(2) { grid-area: thumb; width: 112px; max-height: 96px; }
+  .cue__row > :nth-child(3) { grid-area: title; align-self: end; }
+  .cue__row > :nth-child(4) { display: none; }
+  .cue__row > :nth-child(5) { grid-area: dur; text-align: left !important; align-self: start; font-size: 13px; }
+  .cue__row > :nth-child(6) { grid-area: badge; align-self: start; }
+  .cue__row > :nth-child(7) { grid-area: arrow; }
+  .cue__row .ellipsis { white-space: normal; overflow-wrap: anywhere; }
+  .cue__body { padding: var(--space-2) var(--space-3) var(--space-6); }
+
+  .dl { grid-template-columns: 104px minmax(0, 1fr); }
+  .dl, .row-wrap > .stack-2 { flex: 1 1 100% !important; min-width: 0; }
+
+  /* lauki vismaz 16 px: citādi iPhone, pieskaroties laukam, pietuvina lapu */
+  .ui-input, textarea.cmt-ta { font-size: 16px; }
+  .cmt { grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .cmt > .cmt__body { grid-column: 2; grid-row: 2; }
+  .cmt > .cmt__acts { grid-column: 3; grid-row: 1 / span 2; }
+  .toasts { left: var(--space-4); right: var(--space-4); bottom: var(--space-4); max-width: none; }
+  .lightbox { padding: var(--space-8) var(--space-2) var(--space-4); }
+}
+@media (max-width: 480px) {
+  /* telefonā vietas pietiek vienam taimkodam; kopējais ilgums ir setlist rindā */
+  .ui-transport__time .ui-muted { display: none; }
+}

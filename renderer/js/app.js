@@ -8,7 +8,8 @@ import { renderStoryboard } from './views/storyboard.js';
 import { renderVideotiem } from './views/videotiem.js';
 import { healthIssues } from './health.js';
 import * as history from './history.js';
-import { renderKlientam, autoPull } from './publish.js';
+import { renderKlientam, autoPull, pubStrip } from './publish.js';
+import { startLinks, syncUrl } from './links.js';
 import { renderSettings } from './views/iestatijumi.js';
 import { loadComments, newCount, startPolling } from './comments.js';
 
@@ -271,6 +272,7 @@ export function navigate(view, opts = {}) {
   state.projectsOpen = false;
   render({ keepScroll: false });
   window.scrollTo(0, back ?? 0);
+  if (isWeb() && !opts.fromUrl) syncUrl();
 }
 
 // ---------- zīmēšana ----------
@@ -279,7 +281,9 @@ export function requestRender() {
   const a = document.activeElement;
   const typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
   const playing = [...document.querySelectorAll('video, audio')].some((v) => !v.paused);
-  if (typing || playing || document.fullscreenElement) {
+  // telefona paša pilnekrāns (K8): pārzīmēšana video izņemtu no lapas un pilnekrāns aizvērtos
+  const nativeFs = [...document.querySelectorAll('video')].some((v) => v.webkitDisplayingFullscreen);
+  if (typing || playing || nativeFs || document.fullscreenElement) {
     state.pendingRender = true;
     return;
   }
@@ -289,10 +293,12 @@ document.addEventListener('focusout', () => setTimeout(() => { if (state.pending
 // Izejot no pilnekrāna — atliktā pārzīmēšana (piem. pilnekrānā pievienoti komentāri)
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && state.pendingRender) setTimeout(requestRender, 0); });
 document.addEventListener('pause', () => { if (state.pendingRender) requestRender(); }, true);
+document.addEventListener('webkitendfullscreen', () => { if (state.pendingRender) setTimeout(requestRender, 0); }, true);
 
 export function render({ keepScroll = true } = {}) {
   state.pendingRender = false;
   const y = window.scrollY;
+  const anchor = keepScroll && y > 0 ? scrollAnchor() : null;
   // Saglabā video pozīcijas, lai pārzīmēšana tās neatiestata
   const times = {};
   document.querySelectorAll('video[data-key]').forEach((v) => { times[v.dataset.key] = v.currentTime; });
@@ -314,7 +320,7 @@ export function render({ keepScroll = true } = {}) {
     default: view = renderPlaceholder();
   }
   main.appendChild(view);
-  app.replaceChildren(...[brandRow(), (state.root || state.draft) && !['start', 'bootstrap', 'webError'].includes(state.view) ? topBar() : null, main, creditRow(), toastHost].filter(Boolean));
+  app.replaceChildren(...[brandRow(), (state.root || state.draft) && !['start', 'bootstrap', 'webError'].includes(state.view) ? topBar() : null, isWeb() ? null : pubStrip(), main, creditRow(), toastHost].filter(Boolean));
 
   // 0.9.2: parasti tas pats video elements (player.js to nepārveido) — pozīcija jau ir; jaunam video — pēc metadatiem
   // un vēlreiz, kad var atskaņot (Safari "#t=" var pārrakstīt pirmo atjaunošanu)
@@ -324,7 +330,25 @@ export function render({ keepScroll = true } = {}) {
     v.addEventListener('loadedmetadata', () => { v.currentTime = t; }, { once: true });
     v.addEventListener('canplay', () => { if (Math.abs(v.currentTime - t) > 0.1 && v.paused) v.currentTime = t; }, { once: true });
   });
-  if (keepScroll) window.scrollTo(0, y);
+  if (keepScroll) {
+    window.scrollTo(0, y);
+    const at = anchor && document.querySelector(anchor.sel);
+    if (at) window.scrollBy(0, at.getBoundingClientRect().top - anchor.top);
+  }
+}
+
+/**
+ * K6 (0.9.9): pārzīmējot paliek uz vietas tas, uz ko skatās, arī ja virs tā kaut kas pienāk klāt vai pazūd
+ * (piem. paziņojums "Ir jaunāka versija"). Enkurs — redzamais bloks ar data-anchor, kas sākas vistuvāk loga augšai.
+ */
+function scrollAnchor() {
+  let best = null;
+  for (const el of document.querySelectorAll('[data-anchor]')) {
+    const r = el.getBoundingClientRect();
+    if (r.bottom <= 60 || r.top >= window.innerHeight) continue;
+    if (!best || Math.abs(r.top) < Math.abs(best.top)) best = { sel: `[data-anchor="${CSS.escape(el.dataset.anchor)}"]`, top: r.top };
+  }
+  return best;
 }
 
 /** Zīmola rinda: logo pa kreisi (0.9.5: Cuerator vai savs no Iestatījumiem), vidū nosaukums, pa labi — Iestatījumi (zobrats). */
@@ -603,6 +627,7 @@ export function dropReport(r) {
       document.title = `${r.data.project.title} — Cuerator`;
       history.resetHistory(state.data);
       startPolling(); // 0.9.2: komentāri (arī -8 izmaiņas) — ik ~30 s un atgriežoties cilnē
+      if (startLinks()) return; // 0.9.9: saite uz konkrētu numuru (…/#Saule) — skatu jau uzzīmējis navigate()
     } catch (e) { state.view = 'webError'; state.webError = `Neizdevās ielādēt projektu (${e.message}).`; }
     render();
     return;

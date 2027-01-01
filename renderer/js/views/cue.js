@@ -3,8 +3,9 @@ import { ver, h, icon, badge, btn, field, folderBtn, fmtDur, fmtDate, fmtSize, d
 import { state, requestRender, call, saveSoon, flushSave, render, rescan, navigate, toast, dropReport, isClient, isWeb, clientStatus } from '../app.js';
 import { videoPlayer, audioPlayer } from '../player.js';
 import { openLightbox } from '../lightbox.js';
-import { durationCheck, diffLabel, mismatchText } from '../health.js';
+import { durationCheck, diffLabel, mismatchText, rerenderText } from '../health.js';
 import { isMulti, screenList, roleKey, roleKeys, roleLabel, baseRole, serverSize, fileBase, screenSet, setText } from '../screens.js';
+import { linkButton } from '../links.js';
 import { commentsList, commentInput, startComment, markersFor, addComment, subtitlesAt, markSeen, approvalBar } from '../comments.js';
 import { aeCommentsButton, aeRunButton } from '../ae.js';
 import { refsGallery, refsCollapsed, clientRefsGallery, clientRefsCollapsed, visibleIdeas } from '../refs.js';
@@ -100,18 +101,48 @@ async function trashFiles(rels, opts) {
   } catch (err) { toast(err.message, 'danger'); return []; }
 }
 
+// ---------- izvēlnes uz vietas (K6, 0.9.9) ----------
+// Statusa un versiju izvēlne atveras un aizveras, pārzīmējot tikai sevi, nevis visu lapu. Atvērta ir viena vienlaikus.
+// Atslēga state.ui.menuOpen paliek arī pēc pilnas pārzīmēšanas (piem. fonā pabeigta skenēšana izvēlni neaizver).
+let openMenu = null; // { key, update }
+function menu(key, draw) {
+  let el;
+  const update = () => { const next = draw(state.ui.menuOpen === key, toggle); el.replaceWith(next); el = next; };
+  const toggle = (e) => {
+    e.stopPropagation();
+    const was = state.ui.menuOpen === key;
+    closeMenus();
+    if (was) return;
+    state.ui.menuOpen = key;
+    openMenu = { key, update };
+    update();
+  };
+  el = draw(state.ui.menuOpen === key, toggle);
+  if (state.ui.menuOpen === key) openMenu = { key, update };
+  return el;
+}
+export function closeMenus() {
+  const m = openMenu;
+  openMenu = null;
+  state.ui.menuOpen = null;
+  if (m) m.update();
+}
+
 // ---------- statuss ----------
 export function statusMenu(id) {
+  return menu(`status:${id}`, (open, toggle) => drawStatus(id, open, toggle));
+}
+
+function drawStatus(id, open, toggle) {
   const c = state.data.cues[id];
   const st = STATUS[c.status] || STATUS.red;
-  const open = state.ui.statusOpen === id;
   return h('div', { style: { position: 'relative' } },
-    h('button', { class: 'ui-btn', type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': String(open), onClick: (e) => { e.stopPropagation(); state.ui.statusOpen = open ? null : id; render(); } },
+    h('button', { class: 'ui-btn', type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': String(open), onClick: toggle },
       h('span', { class: `ui-badge ui-badge--${st.tone}`, style: { border: 0, padding: 0 } }, st.label), icon('chevronDown')),
     open ? h('div', { class: 'popover', role: 'listbox', 'aria-label': 'Statuss', style: { top: '36px', left: 0, minWidth: '180px' } },
       Object.entries(STATUS).map(([k, s]) => h('button', {
         class: 'popover__opt', role: 'option', type: 'button', 'aria-selected': String(c.status === k),
-        onClick: (e) => { e.stopPropagation(); c.status = k; state.ui.statusOpen = null; saveSoon(); render(); },
+        onClick: (e) => { e.stopPropagation(); closeMenus(); c.status = k; saveSoon(); render(); },
       }, h('span', { class: `ui-badge ui-badge--${s.tone}`, style: { border: 0, padding: 0 } }, s.label), c.status === k ? icon('check') : null))) : null);
 }
 
@@ -131,13 +162,17 @@ function verLabel(f, list) {
   return f.versionExplicit || list.length > 1 ? `${ver(f.version)}` : ver(1);
 }
 
-function versionMenu(id, role) {
+/** onPick — pārzīmē tikai šo video vai server rindu. */
+function versionMenu(id, role, onPick) {
+  return menu(`ver:${viewKey(id, role)}`, (open, toggle) => drawVersions(id, role, onPick, open, toggle));
+}
+
+function drawVersions(id, role, onPick, open, toggle) {
   const c = state.data.cues[id];
   const s = state.scan.cues[id];
   const list = s.roles[role] || [];
   const shown = shownFile(id, role);
   const k = viewKey(id, role);
-  const open = state.ui.verOpen === k;
   const setFinal = (f) => {
     c.final = c.final || {};
     const key = f.origRel || f.rel; // nodotiem — sākotnējais ceļš (nemainās, ja fails pārvietots)
@@ -147,7 +182,7 @@ function versionMenu(id, role) {
     rescan();
   };
   return h('div', { style: { position: 'relative' } },
-    h('button', { class: 'ui-btn ui-btn--sm', type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': String(open), onClick: (e) => { e.stopPropagation(); state.ui.verOpen = open ? null : k; render(); } },
+    h('button', { class: 'ui-btn ui-btn--sm', type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': String(open), onClick: toggle },
       shown && shown.final ? icon('star', { filled: true, style: { color: 'var(--accent)' } }) : null,
       shown ? verLabel(shown, list) : '—',
       list.length > 1 ? h('span', { class: 'ui-muted' }, `no ${list.length}`) : null,
@@ -157,12 +192,12 @@ function versionMenu(id, role) {
       list.map((f) => h('div', { class: `ver-row ${same(f, shown) ? 'is-on' : ''}`, role: 'option', 'aria-selected': String(same(f, shown)) },
         h('button', { class: 'ui-btn ui-btn--icon ui-btn--sm ui-btn--ghost', type: 'button', 'aria-pressed': String(!!f.final), 'aria-label': `Apstiprinātā versija: ${verLabel(f, list)}`, title: f.final ? 'Noņemt zvaigznīti' : 'Atzīmēt kā apstiprināto (gala) versiju', onClick: (e) => { e.stopPropagation(); setFinal(f); } },
           icon('star', { filled: f.final, style: { color: f.final ? 'var(--accent)' : 'var(--ink-muted)' } })),
-        h('button', { class: 'ver-row__pick', type: 'button', title: f.rel, onClick: (e) => { e.stopPropagation(); state.ui.viewVer = { ...(state.ui.viewVer || {}), [k]: f.rel }; state.ui.verOpen = null; render(); } },
+        h('button', { class: 'ver-row__pick', type: 'button', title: f.rel, onClick: (e) => { e.stopPropagation(); closeMenus(); state.ui.viewVer = { ...(state.ui.viewVer || {}), [k]: f.rel }; onPick(); } },
           h('span', { class: 'ui-tc' }, verLabel(f, list)),
           h('span', { class: 'ui-tc ui-muted' }, fmtDate(f.mtime)),
           h('span', { class: 'ui-muted small ellipsis' }, [f.alpha ? 'alpha' : null, f.delivered ? `nodots · ${f.delivered}` : null, f.variant ? `← variants ${f.variant}` : null, f.fromTests ? 'mapē TESTI' : null, same(f, s.active[role]) ? 'aktīvā' : null, fmtSize(f.size)].filter(Boolean).join(' · '))),
         h('button', { class: 'ui-btn ui-btn--icon ui-btn--sm ui-btn--ghost', type: 'button', title: 'Dzēst (uz miskasti, ar apstiprinājumu)', 'aria-label': `Dzēst ${f.name}`,
-          onClick: (e) => { e.stopPropagation(); state.ui.verOpen = null; trashFiles([f.rel], { title: `Dzēst ${f.name}?`, detail: [f.final ? 'Šī ir apstiprinātā versija (zvaigznīte).' : '', f.delivered ? `Šis fails ir nodots operatoram (mapē ${f.delivered}).` : ''].filter(Boolean).join(' ') }); } },
+          onClick: (e) => { e.stopPropagation(); closeMenus(); trashFiles([f.rel], { title: `Dzēst ${f.name}?`, detail: [f.final ? 'Šī ir apstiprinātā versija (zvaigznīte).' : '', f.delivered ? `Šis fails ir nodots operatoram (mapē ${f.delivered}).` : ''].filter(Boolean).join(' ') }); } },
         icon('trash')))),
       h('p', { class: 'ui-muted', style: { margin: 0, padding: 'var(--space-2)', borderTop: '1px solid var(--line)', fontSize: '12px', lineHeight: '16px' } },
         'Katra versija ir tests, līdz to apstiprini ar zvaigznīti (var būt arī vecāka). Bez zvaigznītes aktīvā ir jaunākā. Klikšķis uz versijas — skatīt to. Miskaste — dzēst (ar apstiprinājumu).')) : null);
@@ -195,6 +230,15 @@ function newerNotices(id) {
     btn(`Paturēt ${ver(s.active[role].version)}`, () => { state.ui.dismissed = { ...dismissed, [`${id}:${role}:${f.rel}`]: true }; render(); }, { size: 'sm', kind: 'ghost' })));
 }
 
+/** 0.9.9: pēc "↻ Mapping" — renderi ir ar veco mapping. Pazūd pati pēc jaunā rendera. */
+function rerenderNotice(id) {
+  const r = state.scan.cues[id].rerender;
+  return r ? h('div', { class: 'notice', role: 'status', 'data-rerender': id },
+    badge('Mapping', 'warning'),
+    h('span', { style: { flex: '1 1 320px' } }, rerenderText(r)),
+    btn('Nav vajadzīgs', () => { state.data.cues[id].rerenderOk = r.at; saveSoon(); rescan(); }, { size: 'sm', kind: 'ghost', title: 'Paslēpt šo piezīmi, ja esošie renderi der' })) : null;
+}
+
 function emptyRole(role, id, screen = null) {
   const c = state.data.cues[id];
   const dir = { build: 'RENDER/BUILD', stage: 'RENDER/STAGE', server: 'RENDER/SERVERIEM' }[role];
@@ -222,7 +266,15 @@ function screenTabs(id, cur) {
     txt ? h('span', { class: 'small', style: { color: 'var(--warning)' } }, `Ekrānu komplekts nesakrīt: ${txt}.`) : null);
 }
 
+/** Viena video bloks; versiju izvēloties, pārzīmē tikai to (poga paliek tajā pašā vietā uz ekrāna). */
 function videoRole(id, role, players) {
+  let el;
+  const redraw = () => { const next = drawVideoRole(id, role, players, redraw); el.replaceWith(next); el = next; };
+  el = drawVideoRole(id, role, players, redraw);
+  return el;
+}
+
+function drawVideoRole(id, role, players, redraw) {
   const s = state.scan.cues[id];
   const screen = role === 'build' ? pickedScreen() : null;
   const key = roleKey(role, screen);
@@ -240,7 +292,7 @@ function videoRole(id, role, players) {
     f && f.meta && f.meta.width ? h('span', { class: 'ui-tc ui-muted small' }, `${f.meta.width}×${f.meta.height}`) : null,
     h('span', { style: { flex: 1 } }),
     f ? folderBtn(() => showInFinder(f), 'Rādīt Finder') : null,
-    (s.roles[key] || []).length ? versionMenu(id, key) : null);
+    (s.roles[key] || []).length ? versionMenu(id, key, redraw) : null);
   if (!f) {
     // Kamēr video nav — idejas build vietā (autora lēmums: atsevišķu sadaļu netaisīt)
     if (cv) {
@@ -276,7 +328,7 @@ function videoRole(id, role, players) {
     } : null,
   });
   players[role] = pl;
-  return h('div', { class: 'stack-2' }, tabs, header, pl);
+  return h('div', { class: 'stack-2', 'data-anchor': `vid:${id}:${role}` }, tabs, header, pl);
 }
 
 function collapseHead(key, label, open, extra = null) {
@@ -293,6 +345,13 @@ function serverLines(id) {
 }
 
 function serverLine(id, screen) {
+  let el;
+  const redraw = () => { const next = drawServerLine(id, screen, redraw); el.replaceWith(next); el = next; };
+  el = drawServerLine(id, screen, redraw);
+  return el;
+}
+
+function drawServerLine(id, screen, redraw) {
   const role = roleKey('server', screen);
   const title = isMulti() ? `Server fails · ${screen.name}` : 'Server fails';
   const f = shownFile(id, role);
@@ -317,7 +376,7 @@ function serverLine(id, screen) {
         resBad || fpsBad ? h('span', { class: 'dot-warn', title: 'Izmērs vai fps nesakrīt ar projektu' }) : null,
         serverNowBadge(id, state.scan.cues[id].active[role], screen)),
       folderBtn(() => showInFinder(f), 'Rādīt Finder'),
-      versionMenu(id, role)),
+      versionMenu(id, role, redraw)),
     open ? h('div', { class: 'box row-gap', style: { gap: 'var(--space-2) var(--space-6)' } },
       h('span', { class: 'ui-tc ellipsis', style: { flexBasis: '100%' }, title: f.rel }, f.name),
       kv('Kodeks', m.codec ? `${m.codec}${m.codecTag ? ` (${m.codecTag})` : ''}` : '…'),
@@ -642,12 +701,14 @@ export function cueContent(id, { page = false } = {}) {
         btn('', () => navigate('cue', { cueId: order[i + 1] }), { kind: 'ghost', iconName: 'chevronRight', title: 'Nākamais numurs', disabled: i < 0 || i >= order.length - 1 }),
         btn('‹ Atpakaļ', () => navigate(state.returnTo?.view || 'setlist'))]
       : btn('Atvērt numura skatu', () => navigate('cue', { cueId: id })),
+    linkButton(id),
     cv ? null : folderBtn(() => call('shell:openRel', state.root, c.folder), 'Atvērt numura mapi'));
 
-  const root = h('div', { class: 'stack-6', onClick: () => { if (state.ui.verOpen || state.ui.statusOpen) { state.ui.verOpen = null; state.ui.statusOpen = null; render(); } } },
+  const root = h('div', { class: 'stack-6', onClick: () => { if (state.ui.menuOpen) closeMenus(); } },
     top,
     cv ? null : durationsRow(id),
     cv ? null : newerNotices(id),
+    cv ? null : rerenderNotice(id),
     (() => {
       const players = {};
       const b = videoRole(id, 'build', players);

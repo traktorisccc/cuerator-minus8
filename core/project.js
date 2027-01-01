@@ -292,7 +292,7 @@ async function ensureStructure(root, data) {
   return created;
 }
 
-/** Rīka līdzi nāk 5 AE skripti (ae-scripts/). Ieliek tos PROJEKTI/AE, ja to tur nav. Esošus nekad nepārraksta. */
+/** Rīka līdzi nāk 6 AE skripti (ae-scripts/). Ieliek tos PROJEKTI/AE, ja to tur nav. Esošus nekad nepārraksta. */
 const AE_SCRIPTS_DIR = path.join(__dirname, '..', 'ae-scripts');
 function bundledAeScripts() {
   try { return fs.readdirSync(AE_SCRIPTS_DIR).filter((f) => /^\d_.*\.jsx$/i.test(f)).sort(); } catch { return []; }
@@ -308,7 +308,7 @@ function aeScriptVersion(abs) {
     return m ? Number(m[1]) : 1;
   } catch { return null; }
 }
-/** Rīka līdzi nākošo skriptu versijas pēc soļa (1–5). */
+/** Rīka līdzi nākošo skriptu versijas pēc soļa (1–6). */
 function bundledAeVersions() {
   const out = {};
   for (const name of bundledAeScripts()) out[Number(name[0])] = { name, version: aeScriptVersion(path.join(AE_SCRIPTS_DIR, name)) };

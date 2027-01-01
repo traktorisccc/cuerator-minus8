@@ -1,4 +1,4 @@
-// Cuerator 1 — MAPPING projekta sagatave (2026-12-28, v5: MAPPING_stage jau satur ekrānus; v4: vairāki ekrāni; v3: brīdina pirms izveides, ja Build izmērs nav ievadīts)
+// Cuerator 1 — MAPPING projekta sagatave (2027-01-01, v6: arī MAPPING_server jau satur ekrānus, ja render mapping atsevišķs; v5: MAPPING_stage jau satur ekrānus; v4: vairāki ekrāni; v3: brīdina pirms izveides, ja Build izmērs nav ievadīts)
 // Kad: projekta sākumā, tukšā AE projektā (File > New Project), vienreiz.
 // Ko dara: izveido _MAPPING mapi ar MAPPING_build / MAPPING_server / MAPPING_stage (+ PIXELMAP)
 //          un saglabā projektu kā <projekta mape>/PROJEKTI/AE/<projekts>_MAPPING.aep
@@ -84,13 +84,15 @@
             forStage.push(comp(bn, K.w, K.h, "Cuerator: ekrāns " + K.name + " — tajā būvē numurus" + (K.compact ? "" : " (tas pats arī serverim)")));
             made.push(bn + " " + K.w + "×" + K.h);
             if (K.compact) {
-                comp("MAPPING_server_" + K.file, K.sw, K.sh, "Cuerator: ekrāns " + K.name + " — kompaktais izkārtojums serverim");
+                comp("MAPPING_server_" + K.file, K.sw, K.sh, "Cuerator: ekrāns " + K.name + " — kompaktais izkārtojums serverim").layers.add(forStage[forStage.length - 1]);
                 made.push("MAPPING_server_" + K.file + " " + K.sw + "×" + K.sh);
             }
         }
     } else {
     forStage.push(comp("MAPPING_build",  B.w, B.h, "Cuerator: organiskais ekrānu izkārtojums — tajā būvē numurus"));
-    comp("MAPPING_server", S.w, S.h, "Cuerator: kompaktais izkārtojums serveriem (ja nav vajadzīgs — atstāj tādu pašu kā build)");
+    var ms = comp("MAPPING_server", S.w, S.h, "Cuerator: kompaktais izkārtojums serveriem (ja nav vajadzīgs — atstāj tādu pašu kā build)");
+    // Atsevišķs render mapping: ekrāni jau iekšā. Saliec tos te vienreiz (kopijas + maskas) — visu numuru _server būs tāds pats.
+    if (D && D.settings && D.settings.serverMapping === "compact") ms.layers.add(forStage[0]);
     made.push("MAPPING_build " + B.w + "×" + B.h); made.push("MAPPING_server " + S.w + "×" + S.h);
     }
     // MAPPING_stage: ekrāni jau iekšā (blakus). Uzliec tos savās vietās uz skatuves bildes — 2. skripts katram numuram dublēs tieši šo.
@@ -109,5 +111,6 @@
     alert("Saglabāts: PROJEKTI/AE/" + target.name +
           "\n" + made.join(" · ") + " · MAPPING_stage " + STAGE_W + "×" + STAGE_H + " · " + FPS + " fps" +
           (piez.length ? "\n\n⚠ " + piez.join("\n⚠ ") : "") +
-          "\n\nTagad: uzbūvē ekrānus. MAPPING_stage ieliec skatuves bildi un uzliec ekrānus savās vietās — tieši tā izskatīsies visu numuru stage. Saglabā.\nNosaukumus nemaini — pēc tiem 2. skripts tos atrod.");
+          "\n\nTagad: uzbūvē ekrānus. MAPPING_stage ieliec skatuves bildi un uzliec ekrānus savās vietās — tieši tā izskatīsies visu numuru stage." +
+          (/MAPPING_server_/.test(made.join(" ")) || (D && D.settings && D.settings.serverMapping === "compact") ? " MAPPING_server saliec ekrānus kompakti (slāņa kopijas + maskas): tāds būs visu numuru server." : "") + " Saglabā.\nNosaukumus nemaini — pēc tiem 2. skripts tos atrod.");
 })();

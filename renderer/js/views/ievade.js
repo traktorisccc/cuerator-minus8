@@ -6,7 +6,7 @@ import { state, call, saveSoon, flushSave, render, rescan, toast, navigate, crea
 import { isMulti, screenList, fileBase } from '../screens.js';
 import { MAX_SCREENS, toFileName, checkFileName, sameFileName } from '../screen-rules.js';
 import { cueNumbers } from './cue.js';
-import { aeRunButton, installAePanel, AE_LABELS } from '../ae.js';
+import { aeRunButton, installAePanel, AE_LABELS, AE_ORDER } from '../ae.js';
 
 const TYPES = [['koncerts', 'Koncerts'], ['izrade', 'Izrāde'], ['opera', 'Opera'], ['cits', 'Cits']];
 const CUE_TYPES = ['dziesma', 'intro', 'pāreja', 'aina', 'pauze', 'runa', 'encore', 'cits'];
@@ -81,7 +81,7 @@ function createSection(d) {
     '    _references/',
     cueLines,
     '  PROJEKTI/',
-    '    AE/            5 AE skripti (AE projekti — ar skriptiem)',
+    '    AE/            6 AE skripti (AE projekti — ar skriptiem)',
     '    Cuerator/      projekta fails (project.json), rezerves kopijas',
     '  RENDER/',
     '    BUILD/  STAGE/  SERVERIEM/',
@@ -130,13 +130,15 @@ function refreshCreate() {
 }
 
 // ---------- 5. sadaļa "Tālākās darbības: After Effects" (0.6.1, -8 lēmums 2026-12-02) ----------
-// Soļi 1.–5. bez virsrakstiem (darbības nosaukums ir uz pogas); pogas gar labo malu; tie paši nosaukumi un ▶ kā AE panelī.
+// Soļi pēc darba gaitas bez virsrakstiem (darbības nosaukums ir uz pogas); pogas gar labo malu; tie paši nosaukumi, secība un
+// skaidrojumi kā AE panelī. step — skripta numurs mapē PROJEKTI/AE (secība sarakstā ir cita).
 const aeSteps = () => [
-  { step: 1, label: AE_LABELS[1], text: ['Šī poga tukšā AE projektā izveidos mapping kompozīcijas pēc izmēriem, ko esi ievadījis projekta datos. Uzbūvē ekrānus pēc mapping. ', h('code', null, 'MAPPING_stage'), ' ieliec skatuves bildi un uzliec ekrānus savās vietās. Saglabā.'] },
+  { step: 1, label: AE_LABELS[1], text: ['Šī poga tukšā AE projektā izveidos mapping kompozīcijas pēc izmēriem, ko esi ievadījis projekta datos. Uzbūvē ekrānus pēc mapping. ', h('code', null, 'MAPPING_stage'), ' ieliec skatuves bildi un uzliec ekrānus savās vietās. Ja render mapping ir atsevišķs, ekrānus saliec arī ', h('code', null, 'MAPPING_server'), '. Saglabā.'] },
   { step: 2, label: AE_LABELS[2], text: ['Izveido jaunu AE projektu. Šī poga izveidos kompozīcijas katram numuram tavā AE projektā. Animācijas veido ', h('code', null, '_build'), ' kompozīcijās. Katra numura ', h('code', null, '_stage'), ' ir tava ', h('code', null, 'MAPPING_stage'), ' kopija ar šī numura video.'] },
-  { step: 3, label: AE_LABELS[3], text: 'Šī poga nosūtīs iezīmētās AE kompozīcijas uz Render Queue. Faili tiks renderēti attiecīgajās mapēs ar nākamo versijas numuru.' },
+  { step: 3, label: AE_LABELS[3], text: 'Šī poga nosūtīs iezīmētās AE kompozīcijas uz Render Queue. Faili tiks renderēti attiecīgajās mapēs ar nākamo versijas numuru. Servera faili ir bez skaņas.' },
   { step: 4, label: AE_LABELS[4], text: 'Sūta komentārus no rīka uz AE. Tavi komentāri kļūst par sarkaniem marķieriem, pasūtītāja par ciāniem; izdarīto (✓) marķierus noņem.' },
-  { step: 5, label: AE_LABELS[5], text: ['Ja vēlāk maini ', h('code', null, 'MAPPING_stage'), ', šī poga pārtaisa numuru ', h('code', null, '_stage'), '. Izvēlies, kuriem. Vecās paliek mapē ', h('code', null, '_vecas_stage'), '.'] },
+  { step: 5, label: AE_LABELS[5], text: ['Ja vēlāk maini mapping, šī poga atjauno numurus; izvēlies, kuriem. ', h('code', null, '_build'), ' mainās tikai izmērs, tavas animācijas paliek. ', h('code', null, '_server'), ' un ', h('code', null, '_stage'), ' uztaisa no jauna, vecās paliek AE projektā. Pie numuriem ar veciem renderiem rīks rādīs "renderē no jauna".'] },
+  { step: 6, label: AE_LABELS[6], text: 'Ieliek AE projektā numuru failus no mapes MATERIALI, un audio uzreiz nonāk build kompozīcijā. Kad pienāk jauni faili, spied vēlreiz: esošos nedublē.' },
 ];
 
 /** 2 (0.9.4): AE "Mapping projekts" izmērus ņem no Tehniskajiem datiem; ja to nav — 1920×1080. Poga netiek bloķēta. */
@@ -156,11 +158,11 @@ function mappingSizeWarning() {
 function guideSection() {
   const scripts = (state.scan && state.scan.aeScripts) || [];
   const ae = state.data.settings.folders.ae;
-  const missing = [1, 2, 3, 4, 5].some((n) => !scripts.find((x) => x.step === n));
+  const missing = [1, 2, 3, 4, 5, 6].some((n) => !scripts.find((x) => x.step === n));
   const outdated = scripts.filter((x) => x.outdated);
   return section(5, 'Tālākās darbības: After Effects', folderBtn(() => call('shell:openRel', state.root, ae), 'Atvērt AE mapi'),
     missing && state.scan ? h('div', { class: 'notice' }, badge('Trūkst skriptu', 'warning'),
-      h('span', null, `Mapē ${ae} nav visu 5 AE skriptu.`), h('span', { style: { flex: 1 } }),
+      h('span', null, `Mapē ${ae} nav visu 6 AE skriptu.`), h('span', { style: { flex: 1 } }),
       btn('Ielikt AE skriptus mapē', async () => {
         try {
           await flushSave();
@@ -184,15 +186,15 @@ function guideSection() {
         } catch (e) { toast(e.message, 'danger'); }
       }, { size: 'sm', title: 'Vecos skriptus — uz miskasti (ar apstiprinājumu), jaunos — mapē PROJEKTI/AE' })) : null,
     h('div', { class: 'guide' },
-      aeSteps().map((s) => h('div', { class: 'guide__row' },
-        h('span', { class: 'guide__nr' }, `${s.step}.`),
+      AE_ORDER.map((n) => aeSteps().find((x) => x.step === n)).map((s, i) => h('div', { class: 'guide__row' },
+        h('span', { class: 'guide__nr' }, `${i + 1}.`),
         h('div', { class: 'guide__text' }, h('p', { style: { margin: 0 } }, s.text), s.step === 1 ? mappingSizeWarning() : null),
         aeRunButton(s.step, s.label))),
       h('div', { class: 'guide__row guide__row--panel' },
         icon('grid'),
         h('div', { class: 'guide__text' },
           h('strong', null, 'Cuerator panelis After Effects'),
-          h('div', null, 'Tās pašas 5 pogas pašā AE: Window → Cuerator. Vienreiz, visām AE versijām.')),
+          h('div', null, 'Tās pašas 6 pogas pašā AE: Window → Cuerator. Vienreiz, visām AE versijām.')),
         btn('Uzstādīt paneli AE', installAePanel, { size: 'sm', title: 'Iekopē paneli visās instalētajās AE versijās (macOS var prasīt paroli — vienu reizi visām)' }))),
     h('p', { class: 'ui-muted small', style: { margin: 0 } }, 'Pirmajā reizē macOS jautās, vai Cuerator drīkst vadīt AE. Atļauj.'));
 }

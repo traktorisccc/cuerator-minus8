@@ -6,6 +6,7 @@ import { cueContent, cueNumbers, outputAR, STATUS, dropFiles, hideFile, hiddenLi
 import { openLightbox } from '../lightbox.js';
 import { missingFoldersNotice } from '../health.js';
 import { countChip, approvalChip } from '../comments.js';
+import { linkButton } from '../links.js';
 import { visibleIdeas, ideaTag } from '../refs.js';
 
 function newId() {
@@ -79,16 +80,19 @@ function eventBlock(d) {
 /** 1 (0.9.4): projekta piezīmes pasākuma blokā — pirmās ~3 rindas, "Rādīt visu"; klikšķis → labo uz vietas; tukšas — tikai saite "+ Piezīmes". */
 function notesBlock(p) {
   const ui = (state.ui.notes = state.ui.notes || { edit: false, all: false });
+  const edit = () => { ui.edit = true; ui.focus = true; render(); };
   const txt = (p.notes || '').trim();
   if (ui.edit) {
     const ta = h('textarea', { class: 'ui-input', rows: 4, 'aria-label': 'Projekta piezīmes', onInput: (e) => { p.notes = e.target.value; saveSoon(); } }, p.notes || '');
-    setTimeout(() => ta.focus(), 0);
+    // K6 (0.9.9): fokuss tikai atverot. Līdz 0.9.8 — pēc katras pārzīmēšanas: kamēr piezīmes bija atvērtas labošanai,
+    // jebkura darbība zemāk (piem. versijas izvēle) aizritināja lapu uz augšu.
+    if (ui.focus) { ui.focus = false; setTimeout(() => ta.focus(), 0); }
     return h('div', { class: 'stack-2' }, ta, h('div', { class: 'row-gap' }, btn('Gatavs', () => { ui.edit = false; render(); }, { size: 'sm' })));
   }
-  if (!txt) return h('div', null, h('button', { class: 'ui-link small', type: 'button', onClick: () => { ui.edit = true; render(); } }, '+ Piezīmes'));
+  if (!txt) return h('div', null, h('button', { class: 'ui-link small', type: 'button', onClick: edit }, '+ Piezīmes'));
   const long = txt.split('\n').length > 3 || txt.length > 280;
   return h('div', { class: 'stack-1 notes-block' },
-    h('div', { class: 'notes-text', title: 'Klikšķis — labot', onClick: () => { ui.edit = true; render(); }, style: ui.all || !long ? {} : { display: '-webkit-box', WebkitLineClamp: '3', WebkitBoxOrient: 'vertical', overflow: 'hidden' } }, txt),
+    h('div', { class: 'notes-text', title: 'Klikšķis — labot', onClick: edit, style: ui.all || !long ? {} : { display: '-webkit-box', WebkitLineClamp: '3', WebkitBoxOrient: 'vertical', overflow: 'hidden' } }, txt),
     long ? h('button', { class: 'ui-link small', type: 'button', onClick: () => { ui.all = !ui.all; render(); } }, ui.all ? 'Rādīt mazāk' : 'Rādīt visu') : null);
 }
 
@@ -183,7 +187,7 @@ function cuesBlock(d) {
     h('span', { class: 'ui-muted small', style: { flexBasis: '100%' } }, 'Rīks izveidos mapi MATERIALI/<nosaukums>/ (audio, bildes, prerender, stock). AE projektu tas neaiztiek.')) : null,
 
     order.length ? h('div', { class: 'cues' },
-      h('div', { class: 'cues__head', style: { gridTemplateColumns: `20px ${cols}`, paddingLeft: 'var(--space-2)' } },
+      h('div', { class: 'cues__head', style: { gridTemplateColumns: `20px ${cols}`, paddingLeft: 'var(--space-2)', paddingRight: !isClient() && d.publish && d.publish.url ? '52px' : null } },
         h('span'),
         ['Nr.', 'Kadrs', 'Numurs', 'Tips'].map((x) => h('span', { class: 'ui-overline' }, x)),
         h('span', { class: 'ui-overline', style: { textAlign: 'right' } }, 'Ilgums'), h('span', { class: 'ui-overline' }, 'Statuss'), h('span')),
@@ -232,7 +236,7 @@ function cueRow(id, nr, cols, ar) {
   const thumb = vid && vid.thumbs && (vid.thumbs[1] || vid.thumbs[0]);
   const idea = !vid && s && visibleIdeas(id)[0]; // 0.9.5: klientam — tikai "Rādīt klientam"
   const dur = cueDuration(id);
-  const el = h('div', { class: `cue ${open ? 'is-open' : ''}`, 'data-cue': id });
+  const el = h('div', { class: `cue ${open ? 'is-open' : ''}`, 'data-cue': id, 'data-anchor': `cue:${id}` });
   // Secība: vilkt aiz ⋮⋮ (tikai rindas), faili: ievilkt bildes/audio/video uz rindas
   const grip = h('span', { class: 'cue__grip', draggable: 'true', title: 'Vilkt, lai mainītu secību (vai ⌥↑ / ⌥↓)', 'aria-hidden': 'true' }, '⋮⋮');
   grip.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-cue', id); e.dataTransfer.effectAllowed = 'move'; el.classList.add('is-dragging'); });
@@ -271,7 +275,7 @@ function cueRow(id, nr, cols, ar) {
   el.append(h('div', { style: { display: 'flex', alignItems: 'center', paddingLeft: 'var(--space-2)' } }, cv ? h('span', { class: 'cue__grip', style: { visibility: 'hidden' } }, '⋮⋮') : grip,
     h('button', {
       class: 'cue__row', type: 'button', 'aria-expanded': String(open), style: { gridTemplateColumns: cols, flex: 1, minWidth: 0 },
-      onClick: () => { state.expanded = open ? null : id; state.ui.verOpen = null; state.ui.statusOpen = null; render(); },
+      onClick: () => { state.expanded = open ? null : id; state.ui.menuOpen = null; render(); },
     },
     h('span', { class: 'ui-tc ui-muted' }, nr),
     h('span', { class: 'cue__thumb', style: { aspectRatio: ar } },
@@ -287,6 +291,7 @@ function cueRow(id, nr, cols, ar) {
     h('span', { class: 'ui-tc ui-muted', style: { textAlign: 'right' } }, dur ? fmtDur(dur) : '—'),
     h('span', { class: `ui-badge ui-badge--${stShown.tone}`, style: { justifySelf: 'start' } }, stShown.label),
     icon(open ? 'chevronDown' : 'chevronRight', { style: { color: 'var(--ink-muted)' } })),
+    linkButton(id, { small: true }),
     triggerMenu(id)),
   open ? h('div', { class: 'cue__body' }, cueContent(id)) : '');
   return el;

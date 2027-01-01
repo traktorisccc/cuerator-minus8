@@ -5,7 +5,7 @@
 // 0.9.2: sūtīšana droša — teksts paliek laukā līdz saglabāšanai, "Sūta…", kļūda pie paša lauka ar "Mēģināt vēlreiz";
 // rīkā ar "Rādīt izdarītos" redzami arī izdzēstie (sarkana svītra, "izdzēsts", "Atjaunot"); viens marķieris kadram;
 // klienta lapa komentārus pārlādē pati (ik ~30 s un atgriežoties cilnē).
-import { ver, h, icon, badge, btn, fmtTC, fmtDate, fmtDateTime, isSubmitKey, autoGrow, ENTER_HINT } from './dom.js';
+import { ver, h, icon, badge, btn, fmtTC, fmtDate, fmtDateTime, isSubmitKey, autoGrow, ENTER_HINT, TOUCH } from './dom.js';
 import { state, call, render, requestRender, toast, saveSoon, me, authorName, isClient, isWeb } from './app.js';
 
 const live = (c) => c.state !== 'hidden';
@@ -405,7 +405,7 @@ export function commentInput(cueId, role, file, getPlayer, { still = false, fps:
   ui.retry = () => send(ui.errT);
   const ta = h('textarea', {
     class: 'ui-input cmt-ta', rows: 1, 'data-cmt': key,
-    placeholder: still ? `Komentārs par šo bildi… · ${ENTER_HINT}` : `Komentārs šajā kadrā… (C) · ${ENTER_HINT}`,
+    placeholder: TOUCH ? (still ? 'Komentārs par šo bildi…' : 'Komentārs šajā kadrā…') : still ? `Komentārs par šo bildi… · ${ENTER_HINT}` : `Komentārs šajā kadrā… (C) · ${ENTER_HINT}`,
     'aria-label': still ? 'Komentārs par bildi' : `Komentārs šajā kadrā (${role === 'ref' ? 'reference' : role})`,
     title: still ? `Komentārs par visu bildi. ${ENTER_HINT}.` : `Komentārs tiek piesaistīts kadram, ko rāda atskaņotājs, kad spied Enter. ${ENTER_HINT}. Kadru maina: ← → (tukšā laukā), ⌥← / ⌥→ (rakstot), ⇧ — pa sekundei.`,
     onFocus: () => { if (p()) p().pause(); },

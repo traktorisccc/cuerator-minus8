@@ -1,5 +1,5 @@
 // Veselības pārbaude un ilgumu salīdzināšana — viss tiek izrēķināts no skenēšanas, nekas netiek glabāts.
-import { fmtDur, h, badge, btn } from './dom.js';
+import { fmtDur, fmtDate, h, badge, btn } from './dom.js';
 import { roleKeys, roleLabel, screenList, serverSize, roleKey, isMulti, screenSet, setText } from './screens.js';
 
 export const DUR_ORDER = ['audio-master', 'audio-minus', 'click', 'build', 'stage', 'server'];
@@ -46,6 +46,9 @@ export function mismatchText(check) {
   return `${bad.map((i) => `${i.label} ${fmtDur(i.dur)}`).join(', ')} nesakrīt ar ${names(good) || 'pārējiem'} (${fmtDur(check.ref)}). Noskaidro, kurš ir pareizais, pirms nodod serverim.`;
 }
 
+/** 0.9.9: mapping mainīts pēc šiem renderiem (AE poga "↻ Mapping"). */
+export const rerenderText = (r) => `Mapping mainīts ${fmtDate(r.at)}, bet ${r.keys.map((k) => roleLabel(k).toLowerCase()).join(', ')} ${r.keys.length === 1 ? 'renderis ir vecāks' : 'renderi ir vecāki'}. Renderē no jauna.`;
+
 export function healthIssues(state) {
   const { data, scan } = state;
   const out = [];
@@ -60,6 +63,7 @@ export function healthIssues(state) {
     if (!s) continue;
     const check = durationCheck(s, fps);
     if (check.mismatch) out.push({ label: c.title, text: `Ilgumi nesakrīt. ${mismatchText(check)}`, action: { label: 'Atvērt numura skatu', run: go(id) } });
+    if (s.rerender) out.push({ label: c.title, text: rerenderText(s.rerender), action: { label: 'Atvērt numura skatu', run: go(id) } });
     for (const rel of s.missingPinned) out.push({ label: c.title, text: `Trūkst faila: ${rel}. Varbūt tas pārsaukts vai pārvietots Finder.`, tone: 'danger', action: { label: 'Atvērt numura skatu', run: go(id) } });
     const multi = isMulti(data);
     for (const scr of screenList(data)) {

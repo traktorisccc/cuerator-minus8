@@ -230,22 +230,26 @@ async function fontFiles() {
 /**
  * 0.9.1: josla, ja klienta skats nav ielādējies līdz galam (neapstrādāta kļūda, neielādēts skripts vai stils, vai pēc
  * ielādes lapā nekā nav). Iekļauta pašā index.html (nevis atsevišķā failā), lai strādātu arī tad, ja neielādējas nekas cits.
+ * Tikai ielādes kļūdas: kad lapa uzzīmēta, kļūdas darbībās joslu vairs nerāda (0.9.9, K8).
  * Neievēro: kļūdas no citām adresēm (pārlūka paplašinājumi), video / bilžu ielādi, tīkla kļūdas (tās rāda pati lietotne),
  * "ResizeObserver loop" (nekaitīgs Chromium paziņojums).
  */
 const LOAD_GUARD = `<script>
 (function () {
   var shown = false;
+  // K8 (0.9.9): kad lapa jau uzzīmēta, kļūda kādā pogā nav ielādes kļūda — joslu nerāda
+  var ready = function () { var a = document.getElementById('app'); return !!(a && a.children.length); };
   function bar() {
     if (shown || !document.body) return;
     shown = true;
-    var mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+    var phone = /iPhone|iPad|Android/.test(navigator.userAgent);
+    var mac = /Mac/.test(navigator.platform || navigator.userAgent);
     var d = document.createElement('div');
     d.id = 'cuerator-reload';
     d.setAttribute('role', 'alert');
     d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px 16px;background:#b3261e;color:#fff;font:14px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.3)';
     var t = document.createElement('span');
-    t.textContent = 'Lapa nav ielādējusies līdz galam — pārlādē (' + (mac ? '⌘R' : 'Ctrl+R') + ')';
+    t.textContent = 'Lapa nav ielādējusies līdz galam — pārlādē' + (phone ? '' : ' (' + (mac ? '⌘R' : 'Ctrl+R') + ')');
     var b = document.createElement('button');
     b.type = 'button';
     b.textContent = 'Pārlādēt';
@@ -264,12 +268,13 @@ const LOAD_GUARD = `<script>
       return;
     }
     if (/ResizeObserver loop/i.test(e.message || '')) return;
-    if (!same(e.filename)) return;
+    if (!same(e.filename) || ready()) return;
     show();
   }, true);
   window.addEventListener('unhandledrejection', function (e) {
     var r = e.reason, m = String((r && r.message) || r || '');
     if (/dynamically imported module|Importing a module script failed|error loading dynamically/i.test(m)) return show();
+    if (ready()) return;
     if (r instanceof ReferenceError || r instanceof SyntaxError) return show();
     if (r instanceof TypeError && !/fetch|network|load failed|abort/i.test(m)) return show();
   });
@@ -937,4 +942,16 @@ async function run(root, data, opts) {
   return { url, dir, appDir, uploaded: r.uploaded, removed: r.removed, bytes: r.bytes, webMade: n - warnings.filter((w) => w.startsWith('Skatuves bildi')).length, warnings, serverDir, versions: publishedVersions(pub) };
 }
 
-module.exports = { authorEvents, authorJson, syncAuthor, appFiles, removeOldApp, APP_DIR_RE, LOAD_GUARD, serverCheck, publishedVersions, ROOT_INDEX, certNames, nameMatches, run, readState, newKey, slug, siteDir, siteUrl, isSiteDirName, buildPub, manifest, sync, ftpTarget, folderTarget, pullComments, pullCommentsFtp, mergeClientEvents, siteInfo, siteSize, listSites, removeSite, staleNote, daysSince, http, htaccess, htpasswdLine, DENY, webIndex };
+/**
+ * K7 (0.9.9): publicēšanas rezultātu ieraksta TĀ projekta failā, no kura publicēts (rīkā pa to laiku var būt atvērts cits).
+ * Parole paliek tāda, kāda tagad ir projekta failā — to varēja nomainīt, kamēr augšupielādēja.
+ */
+async function saveResult(root, result) {
+  const { data } = await P.load(root);
+  if (!data) return null;
+  data.publish = { ...(data.publish || {}), ...result, password: (data.publish && data.publish.password) || null };
+  await P.save(root, data);
+  return data.publish;
+}
+
+module.exports = { saveResult, authorEvents, authorJson, syncAuthor, appFiles, removeOldApp, APP_DIR_RE, LOAD_GUARD, serverCheck, publishedVersions, ROOT_INDEX, certNames, nameMatches, run, readState, newKey, slug, siteDir, siteUrl, isSiteDirName, buildPub, manifest, sync, ftpTarget, folderTarget, pullComments, pullCommentsFtp, mergeClientEvents, siteInfo, siteSize, listSites, removeSite, staleNote, daysSince, http, htaccess, htpasswdLine, DENY, webIndex };

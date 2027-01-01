@@ -299,7 +299,13 @@ handle('publish:check', async () => {
   }
   try { return await publish.serverCheck(t, c.baseUrl, { host: t.host }); } finally { t.close(); }
 });
+let publishing = null; // K7 (0.9.9): projekta nosaukums, kamēr notiek augšupielāde
 handle('publish:run', async (root, data) => {
+  if (publishing) throw new Error(`Jau publicē "${publishing}". Pagaidi, kamēr tas pabeigts.`);
+  publishing = (data && data.project && data.project.title) || path.basename(root);
+  try { return await publishRun(root, data); } finally { publishing = null; }
+});
+async function publishRun(root, data) {
   const c = await readPubCfg();
   const d = P.normalize(data);
   d.publish = { ...(d.publish || {}) };
@@ -311,16 +317,17 @@ handle('publish:run', async (root, data) => {
     const r = await publish.run(root, d, {
       target: t, baseUrl: c.baseUrl, scan: s, logo: settings.logoPath(setDir(), st), // 0.9.5: savs logo arī klienta lapā
       makeWebCopy: (src, out) => client.makeWebCopy(src, out),
-      onProgress: (p) => send('publish:progress', p),
+      onProgress: (p) => send('publish:progress', { ...p, root }),
     });
-    d.publish = { ...d.publish, url: r.url, dir: r.dir, lastAt: new Date().toISOString(), serverDir: r.serverDir || d.publish.serverDir || null, lastPassword: d.publish.password || null, versions: r.versions || {} };
+    d.publish = { ...d.publish, url: r.url, dir: r.dir, lastAt: new Date().toISOString(), serverDir: r.serverDir || d.publish.serverDir || null, lastPassword: d.publish.password || null, versions: r.versions || {}, links: true }; // links — klienta lapa saprot …/#Saule (0.9.9)
+    await publish.saveResult(root, d.publish);
     // pārbaude: vai augšupielādētais tiešām redzams adresē (FTP konta mape == "Adrese pārlūkā")
     try { const j = JSON.parse(await publish.http(`${r.url}pub.json`, { password: d.publish.password || null })); if (j.format !== 'cuerator-pub') throw new Error('x'); r.check = 'ok'; } catch (e) {
       r.check = `Faili augšupielādēti, bet adresē ${r.url} tie nav redzami. Visticamāk FTP konta mape nav public_html/cuerator (cPanel → FTP Accounts → Path).`;
     }
     return { ...r, publish: d.publish };
   } finally { t.close(); }
-});
+}
 // 0.9: "Projekti serverī" — visi publicētie projekti (pub.json caur FTP: nosaukums, pasākuma datums, izmērs)
 handle('publish:sites', async () => {
   const t = await openFtp();
@@ -439,7 +446,7 @@ handle('update:install', async () => {
     throw e;
   } finally { upd.busy = null; upd.progress = null; updSend(); }
 });
-handle('update:restart', async () => { app.relaunch(); setTimeout(() => app.quit(), 100); return true; });
+handle('update:restart', async () => { if (publishing) throw new Error(`Vēl publicē "${publishing}". Restartē, kad tas pabeigts.`); app.relaunch(); setTimeout(() => app.quit(), 100); return true; });
 handle('update:dismissNotice', async () => {
   const L = require('./loader');
   const s = L.readState(app.getPath('userData'));
@@ -653,6 +660,15 @@ function createWindow() {
   win.on('close', (e) => {
     if (closeOk || (win.webContents.isCrashed && win.webContents.isCrashed())) return;
     e.preventDefault();
+    if (publishing) { // K7 (0.9.9)
+      const r = dialog.showMessageBoxSync(win, {
+        type: 'warning', buttons: ['Turpināt publicēt', 'Aizvērt tāpat'], defaultId: 0, cancelId: 0,
+        message: `"${publishing}" vēl tiek publicēts klientam.`,
+        detail: 'Ja aizvērsi tagad, augšupielāde tiks pārtraukta un klients turpinās redzēt iepriekšējo versiju. Vēlāk publicē vēlreiz.',
+      });
+      if (r === 0) return;
+      publishing = null;
+    }
     const finish = () => { if (closeOk) return; closeOk = true; if (!win.isDestroyed()) win.close(); };
     ipcMain.once('app:flushed', finish);
     send('app:willClose');

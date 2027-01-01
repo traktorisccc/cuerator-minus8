@@ -162,6 +162,8 @@ export function debounce(fn, ms) {
 /** Enter — pievienot, ⇧Enter — jauna rinda (kā Slack, Frame.io, WhatsApp); ⌘Enter arī pievieno.
  *  Kamēr notiek burtu salikšana ar ievades metodi (isComposing / 229, piem. garumzīmes dažām tastatūrām), Enter neiesniedz. */
 export const isSubmitKey = (e) => e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229;
+/** Telefonā un planšetē (bez peles) taustiņu padomi laukos nav vajadzīgi. */
+export const TOUCH = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
 export const ENTER_HINT = 'Enter — pievienot, ⇧Enter — jauna rinda';
 /** Teksta lauks aug līdz max px (jaunas rindas ar ⇧Enter), tad ritina. */
 export function autoGrow(el, max = 160) {

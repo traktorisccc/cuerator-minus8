@@ -1,4 +1,4 @@
-// Cuerator 3 — renderēt jaunu versiju (2026-12-28, v7: vairāki ekrāni ar kopīgu versiju, versijas ar diviem cipariem (v04); v6: versija ņem vērā arī nodotos failus)
+// Cuerator 3 — renderēt jaunu versiju (2027-01-01, v8: servera faili bez skaņas; v7: vairāki ekrāni ar kopīgu versiju, versijas ar diviem cipariem (v04); v6: versija ņem vērā arī nodotos failus)
 // Palaiž KATRU REIZI, kad gribi renderēt: Project panelī iezīmē VIENU vai vairākas kompozīcijas (…_build / …_stage / …_server)
 // (ja nekas nav iezīmēts — ņem atvērto kompozīciju)
 // un palaid skriptu. Tas Render Queue pievieno ierakstus ar pareizu mapi, nākamo versijas numuru un iestatījumiem.
@@ -9,6 +9,7 @@
 // kompozīcija ir viena (Saule_MAIN) → skripts jautā: preview (RENDER/BUILD), servera fails (RENDER/SERVERIEM) vai abi.
 // Vienam numuram versijas numurs preview un serverim ir kopīgs: Saule_MAIN_v04.mp4 un Saule_MAIN_v04.mov vienmēr ir tas pats saturs.
 // Ja iezīmēti ne visi ekrāni — jautā, vai pievienot pārējos.
+// Preview un stage failiem skaņa paliek; servera failiem skaņu izslēdz (numura _build kompozīcijā ir audio, operatoram to nevajag).
 (function () {
     // ---- IESTATĪJUMI ----
     var MAPES = { build: "RENDER/BUILD", stage: "RENDER/STAGE", server: "RENDER/SERVERIEM" };
@@ -108,6 +109,16 @@
             if (t.indexOf(part.toLowerCase()) >= 0 && (t.indexOf("alpha") >= 0) === !!alpha) return all[j];
         }
         return null;
+    }
+    // Servera fails bez skaņas. Atgriež false, ja AE to neizdara (tad ierakstā pie faila redzams brīdinājums).
+    function audioOff(om) {
+        function isOff() { try { return /off|^0$|false/i.test(String(om.getSetting("Output Audio"))); } catch (e) { return null; } }
+        var ways = ["Off", 0, false];
+        for (var i = 0; i < ways.length; i++) {
+            try { om.setSettings({ "Output Audio": ways[i] }); } catch (e) { continue; }
+            if (isOff() !== false) return true;
+        }
+        return isOff() === true;
     }
     var askAlpha = false;
     try { askAlpha = ScriptUI.environment.keyboardState.shiftKey; } catch (eK) {}
@@ -330,6 +341,7 @@
             if (sv && tryTemplate(om, [sv])) note.push(sv);
             else note.push("⚠ nav veidnes '" + SERVER_VEIDNE + (P.alpha ? " … Alpha" : "") + "' — noklusētais formāts; izveido veidni (sk. skripta augšā)");
         }
+        if (r === "server") note.push(audioOff(om) ? "bez skaņas" : "⚠ skaņu neizdevās izslēgt — Output Module izslēdz Audio Output ar roku");
 
         if (r === "build" && comp.width > BUILD_PLATUMS) {
             var f = Math.max(1, Math.floor(comp.width / BUILD_PLATUMS));

@@ -284,9 +284,9 @@ async function scan(root, data) {
   }
   const aeFiles = await walk(root, F.ae, { depth: 0 });
   result.ae = aeFiles.filter((f) => /\.aep$/i.test(f.name)).sort((a, b) => b.mtime - a.mtime);
-  // AE skripti pamācībai "Kas tālāk": 1_… mapping, 2_… šova projekts, 3_… renderēšana, 4_… komentāri → marķieri, 5_… stage no mapping
+  // AE skripti pamācībai "Kas tālāk": 1_… mapping, 2_… šova projekts, 3_… renderēšana, 4_… komentāri → marķieri, 5_… numuri no mapping, 6_… materiāli
   const bundled = bundledAeVersions();
-  result.aeScripts = aeFiles.filter((f) => /^[1-5][_\- ].*\.jsx(bin)?$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name)).map((f) => {
+  result.aeScripts = aeFiles.filter((f) => /^[1-6][_\- ].*\.jsx(bin)?$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name)).map((f) => {
     const step = Number(f.name[0]);
     const version = /\.jsx$/i.test(f.name) ? aeScriptVersion(f.abs) : null;
     const b = bundled[step];
@@ -299,6 +299,22 @@ async function scan(root, data) {
     const j = JSON.parse(fs.readFileSync(path.join(toolDir(root), 'ae-comps.json'), 'utf8'));
     if (j && Array.isArray(j.cues)) result.aeComps = { cues: j.cues.map(String), aep: j.aep || null, at: j.at || null };
   } catch { /* nav faila — 2. skripts vēl nav palaists */ }
+
+  // 0.9.9: 5. skripts ("↻ Mapping") ieraksta, kad numura kompozīcijas mainītas pēc mapping. Renderi, kas vecāki par to, jārenderē
+  // no jauna; atzīme pazūd pati, kad lomai parādās jaunāks fails (vai -8 nospiež "Nav vajadzīgs" → cues.<id>.rerenderOk).
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(toolDir(root), 'ae-mapping.json'), 'utf8'));
+    for (const c of cueList) {
+      const t = j && j.cues && j.cues[c.id];
+      if (!t) continue;
+      const s = result.cues[c.id];
+      const keys = Object.keys(s.roles).filter((k) => {
+        const at = Number(t[S.baseRole(k)]) || 0;
+        return at > (Number(c.rerenderOk) || 0) && s.roles[k].length && Math.max(...s.roles[k].map((f) => f.mtime)) < at;
+      });
+      if (keys.length) s.rerender = { at: Math.max(...keys.map((k) => Number(t[S.baseRole(k)]))), keys };
+    }
+  } catch { /* nav faila — mapping pēc numuru izveides nav mainīts */ }
 
   return result;
 }
