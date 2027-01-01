@@ -331,12 +331,13 @@
         return atCorner(c.layer(1)) || near(c.layer(1).property("ADBE Transform Group").property("ADBE Position").value, [c.width / 2, c.height / 2]);
     }
     // Slāņi ar šo avotu, kas pirms izmēra maiņas bija stūrī (vai neaiztikti pa vidu) — pēc maiņas tos atliek stūrī. Pārvietotus neaiztiek.
+    // Vajag abus: mainoties avota izmēram, AE pats pārceļ slāņa anchor uz jauno vidu, bet position atstāj (pārbaudīts AE 26.3).
     function cornerLayers(c, src) {
         var out = [];
         for (var i = 1; i <= c.numLayers; i++) {
             var l = c.layer(i), s = layerSrc(l);
             if (!s || s.id !== src.id || !plain(l)) continue;
-            if (atCorner(l) || (c.numLayers === 1 && near(l.property("ADBE Transform Group").property("ADBE Position").value, [c.width / 2, c.height / 2]))) out.push(l);
+            if (atCorner(l) || near(l.property("ADBE Transform Group").property("ADBE Position").value, [c.width / 2, c.height / 2])) out.push(l);
         }
         return out;
     }

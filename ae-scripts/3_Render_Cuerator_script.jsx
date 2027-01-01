@@ -110,15 +110,13 @@
         }
         return null;
     }
-    // Servera fails bez skaņas. Atgriež false, ja AE to neizdara (tad ierakstā pie faila redzams brīdinājums).
+    // Servera fails bez skaņas (pārbaudīts AE 26.3: vērtība "Off"; getSetting to rāda kā "1", tāpēc nolasa teksta formātā).
+    // Atgriež false, ja AE izslēgšanu neapstiprina — tad ierakstā pie faila redzams brīdinājums.
     function audioOff(om) {
-        function isOff() { try { return /off|^0$|false/i.test(String(om.getSetting("Output Audio"))); } catch (e) { return null; } }
-        var ways = ["Off", 0, false];
-        for (var i = 0; i < ways.length; i++) {
-            try { om.setSettings({ "Output Audio": ways[i] }); } catch (e) { continue; }
-            if (isOff() === true) return true;      // tikai, ja AE apstiprina
-        }
-        return false;
+        try {
+            om.setSettings({ "Output Audio": "Off" });
+            return om.getSettings(GetSettingsFormat.STRING_SETTABLE)["Output Audio"] === "Off";
+        } catch (e) { return false; }
     }
     var askAlpha = false;
     try { askAlpha = ScriptUI.environment.keyboardState.shiftKey; } catch (eK) {}

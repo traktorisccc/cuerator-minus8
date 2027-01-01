@@ -98,6 +98,7 @@
         }
         w.onResizing = w.onResize = fit;
         w.layout.layout(true);
+        fit();      // šaurā docked logā uzreiz vienā kolonnā, negaidot izmēra maiņu
         return w;
     }
 

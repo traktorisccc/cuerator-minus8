@@ -370,7 +370,7 @@
                     if (res instanceof CompItem) {
                         var old = res.duration, half = res.frameDuration * 0.5;
                         if (fps) res.frameRate = fps;
-                        if (dur && dur > old) {
+                        if (dur) {      // jaunas kompozīcijas garumu AE ņem no saviem iestatījumiem (līdz šim — jebkāds)
                             res.duration = dur; res.workAreaStart = 0; res.workAreaDuration = dur;
                             for (i = 1; i <= res.numLayers; i++) { var l = res.layer(i); if (l.outPoint >= old - half) { try { l.outPoint = dur; } catch (eO) {} } }
                         }
